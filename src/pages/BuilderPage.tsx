@@ -48,6 +48,7 @@ export const BuilderPage: React.FC = () => {
   const [savedFlag, setSavedFlag] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const pageRef = useRef<SiratyPage | null>(null);
+  const saveBlockedRef = useRef(false);
 
   const draftKey = (id: string) => `siraty-builder-draft-${id}`;
   const readDraft = (id: string): SiratyPage | null => {
@@ -89,7 +90,7 @@ export const BuilderPage: React.FC = () => {
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = pageRef.current;
-      if (!current) return;
+      if (!current || saveBlockedRef.current) return;
       const snapshot = JSON.stringify(current);
       void savePage(current).then(() => {
         setSavedFlag(true);
@@ -99,6 +100,13 @@ export const BuilderPage: React.FC = () => {
         window.setTimeout(() => setSavedFlag(false), 1200);
       }).catch(async (error) => {
         const message = error instanceof Error ? error.message : '';
+        if (message.includes('permission') || message.includes('Permission') || message.includes('Authentication required')) {
+          saveBlockedRef.current = true;
+          setSaveError(isAr
+            ? 'لا تملك إذن حفظ هذه الصفحة بالحساب الحالي. ارجع للوحة التحكم أو سجّل الدخول بالحساب المالك.'
+            : 'Permission denied for this page. Return to the dashboard or sign in with the page owner account.');
+          return;
+        }
         if (message.includes('EMAIL_VERIFICATION_REQUIRED') || message.includes('Email verification')) {
           try {
             await supabase?.auth.refreshSession();
@@ -176,6 +184,7 @@ export const BuilderPage: React.FC = () => {
 
   const handleSave = async () => {
     if (!page) return;
+    saveBlockedRef.current = false;
     const snapshot = page;
     const snapshotJson = JSON.stringify(snapshot);
     setSaving(true);
@@ -189,7 +198,15 @@ export const BuilderPage: React.FC = () => {
       setSavedFlag(true);
       setTimeout(() => setSavedFlag(false), 2400);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Failed to save');
+      const message = err instanceof Error ? err.message : 'Failed to save';
+      if (/permission|authentication required/i.test(message)) {
+        saveBlockedRef.current = true;
+        setSaveError(isAr
+          ? 'لا تملك إذن حفظ هذه الصفحة بالحساب الحالي.'
+          : 'Permission denied for this page.');
+      } else {
+        setSaveError(message);
+      }
     } finally {
       setSaving(false);
     }

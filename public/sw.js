@@ -23,7 +23,13 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(request.url);
   if (requestUrl.origin !== self.location.origin) return;
-  if (requestUrl.pathname === '/auth' || requestUrl.pathname.startsWith('/auth/')) return;
+  if (
+    requestUrl.pathname === '/auth' ||
+    requestUrl.pathname.startsWith('/auth/') ||
+    requestUrl.pathname === '/builder' ||
+    requestUrl.pathname.startsWith('/builder/')
+  ) return;
+  if (requestUrl.hostname.endsWith('.supabase.co')) return;
 
   event.respondWith((async () => {
     const cached = await caches.match(request);

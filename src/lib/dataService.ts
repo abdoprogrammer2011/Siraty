@@ -250,6 +250,19 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
   };
 
   if (supabase && isSupabaseConfigured) {
+    const { data: authData, error: authErrorSession } = await supabase.auth.getUser();
+    if (authErrorSession || !authData.user) {
+      throw new Error('Authentication required. Please sign in again.');
+    }
+    const { data: ownedPage, error: ownerError } = await supabase
+      .from('siraty_pages')
+      .select('id,user_id')
+      .eq('id', cleanPage.id)
+      .maybeSingle();
+    if (ownerError) throw new Error(ownerError.message || 'Could not verify page ownership');
+    if (!ownedPage || ownedPage.user_id !== authData.user.id) {
+      throw new Error('You do not have permission to edit this page.');
+    }
     if (cleanPage.is_published) {
       const { data: authUser, error: authError } = await supabase.auth.getUser();
       if (authError || !authUser.user?.email_confirmed_at) {
@@ -301,7 +314,12 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === '42501') {
+        throw new Error('Permission denied: this page is not owned by the active account.');
+      }
+      throw error;
+    }
     return data as SiratyPage;
   }
 
