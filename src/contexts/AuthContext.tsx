@@ -95,11 +95,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserAccount | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadSupabaseAccount = async (userId: string, email: string, fallbackName: string) => {
+  const loadSupabaseAccount = async (
+    userId: string,
+    email: string,
+    fallbackName: string,
+    authConfirmed = false
+  ) => {
     if (!supabase) return;
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData.user?.email_confirmed_at) {
-      await supabase.auth.signOut({ scope: 'local' });
+    if (!authConfirmed) {
       setUser(null);
       return;
     }
@@ -115,7 +118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: data.email || email,
         full_name: data.full_name || fallbackName,
         role: data.role === 'admin' ? 'admin' : 'user',
-        is_verified: Boolean(data.is_verified) && Boolean(authData.user.email_confirmed_at),
+        is_verified: authConfirmed || Boolean(data.is_verified),
         email_verified_at: data.email_verified_at,
         plan: data.plan === 'pro' ? 'pro' : 'free',
         pro_lifetime: Boolean(data.pro_lifetime),
@@ -131,7 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email,
         full_name: fallbackName,
         role: 'user',
-        is_verified: Boolean(authData.user.email_confirmed_at),
+        is_verified: authConfirmed,
         plan: 'free',
         pro_lifetime: false,
         preferred_locale: 'ar',
@@ -148,7 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await loadSupabaseAccount(
             sessionUser.id,
             sessionUser.email || '',
-            (sessionUser.user_metadata?.full_name as string) || sessionUser.email?.split('@')[0] || 'User'
+            (sessionUser.user_metadata?.full_name as string) || sessionUser.email?.split('@')[0] || 'User',
+            Boolean(sessionUser.email_confirmed_at)
           );
         }
         setLoading(false);
@@ -160,7 +164,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await loadSupabaseAccount(
             sessionUser.id,
             sessionUser.email || '',
-            (sessionUser.user_metadata?.full_name as string) || sessionUser.email?.split('@')[0] || 'User'
+            (sessionUser.user_metadata?.full_name as string) || sessionUser.email?.split('@')[0] || 'User',
+            Boolean(sessionUser.email_confirmed_at)
           );
         } else {
           setUser(null);
@@ -305,7 +310,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshAccount = async () => {
     if (!user) return;
     if (supabase && isSupabaseConfigured) {
-      await loadSupabaseAccount(user.id, user.email, user.full_name);
+      const { data } = await supabase.auth.getSession();
+      const sessionUser = data.session?.user;
+      await loadSupabaseAccount(
+        user.id,
+        user.email,
+        user.full_name,
+        Boolean(sessionUser?.email_confirmed_at)
+      );
     } else {
       const latest = readLocalAccounts().find((a) => a.id === user.id);
       if (latest) {
