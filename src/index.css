@@ -160,6 +160,78 @@ html[dir="ltr"] body {
   background-size: 32px 32px;
 }
 
+.builder-shell {
+  background: #f6f8f7;
+  color: #17211d;
+}
+
+.builder-header {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+}
+
+.builder-workspace {
+  min-height: 0;
+}
+
+.builder-workspace [role="tablist"] {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.builder-workspace [role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
+
+.builder-save-error {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+}
+
+@media (min-width: 1024px) {
+  .builder-workspace {
+    height: calc(100dvh - 56px);
+  }
+
+  .builder-workspace > div:first-child {
+    height: calc(100dvh - 56px);
+  }
+
+  .builder-workspace > div:last-child {
+    position: sticky;
+    top: 56px;
+    height: calc(100dvh - 56px);
+  }
+}
+
+@media (max-width: 1023px) {
+  .builder-shell {
+    min-height: 100dvh;
+  }
+
+  .builder-workspace {
+    height: auto;
+  }
+
+  .builder-workspace [role="tablist"] {
+    min-height: 48px;
+  }
+
+  .builder-workspace [role="tablist"] button {
+    min-height: 40px;
+  }
+
+  .builder-workspace > div {
+    max-width: 100%;
+  }
+
+  .builder-workspace > div:last-child {
+    min-height: calc(100dvh - 56px);
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .feature-card {
   transition:
     transform 180ms var(--motion-ease),

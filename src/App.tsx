@@ -32,12 +32,13 @@ function AppShell() {
   const location = useLocation();
 
   const isAppRoute =
-    location.pathname === '/' ||
-    location.pathname.startsWith('/auth') ||
-    location.pathname.startsWith('/dashboard') ||
-    location.pathname.startsWith('/builder') ||
-    location.pathname.startsWith('/admin') ||
-    location.pathname.startsWith('/redeem');
+    (location.pathname === '/' ||
+      location.pathname.startsWith('/auth') ||
+      location.pathname.startsWith('/dashboard') ||
+      location.pathname.startsWith('/builder') ||
+      location.pathname.startsWith('/admin') ||
+      location.pathname.startsWith('/redeem')) &&
+    !location.pathname.startsWith('/builder');
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f5f8f6] text-slate-900">

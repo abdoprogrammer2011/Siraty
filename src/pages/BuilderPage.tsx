@@ -198,12 +198,11 @@ export const BuilderPage: React.FC = () => {
     if (!page) return;
     saveBlockedRef.current = false;
     const snapshot = publish ? { ...page, is_published: true } : page;
-    const snapshotJson = JSON.stringify(snapshot);
     setSaving(true);
     setSaveError(null);
     try {
       const saved = await savePage(snapshot);
-      if (JSON.stringify(pageRef.current) === snapshotJson) {
+      if (pageRef.current?.id === snapshot.id) {
         setPage(saved);
         localStorage.removeItem(draftKey(saved.id));
       }
@@ -242,14 +241,15 @@ export const BuilderPage: React.FC = () => {
   ];
 
   return (
-    <div className="studio-grid flex min-h-[calc(100vh-4rem)] flex-col">
+    <div className="builder-shell flex min-h-[100dvh] flex-col overflow-hidden" dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Studio Top Bar */}
-      <div className="sticky top-16 z-30 h-14 border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-xl sm:px-4">
+      <div className="builder-header sticky top-0 z-30 h-14 shrink-0 border-b border-slate-200/80 bg-white/95 px-2.5 backdrop-blur-xl sm:px-4">
         <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             <Link
               to="/dashboard"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 sm:w-auto sm:px-2.5"
+              aria-label={isAr ? 'العودة للوحة التحكم' : 'Back to dashboard'}
             >
               <BackArrow className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t.builderBack}</span>
@@ -259,13 +259,13 @@ export const BuilderPage: React.FC = () => {
               dir="ltr"
               onClick={() => navigator.clipboard.writeText(`${publicHost}/${page.username}`)}
               title={isAr ? 'نسخ الرابط' : 'Copy page URL'}
-              className="min-w-0 max-w-[260px] truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-mono text-slate-700 hover:bg-white"
+              className="min-w-0 max-w-[180px] flex-1 truncate rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-mono text-slate-700 hover:bg-white sm:max-w-[260px]"
             >
               {publicHost}/{page.username}
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <div className="hidden items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 sm:flex">
               <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-bold ${previewDevice === 'mobile' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
                 <Smartphone className="h-3.5 w-3.5" /> {t.previewMobile}
@@ -316,25 +316,25 @@ export const BuilderPage: React.FC = () => {
               type="button"
               onClick={() => void handleSave(false)}
               disabled={saving}
-              className="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              className="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:px-3"
             >
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${savedFlag ? 'bg-emerald-500' : 'bg-amber-400'}`} />}
-              <span>{saving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : savedFlag ? (isAr ? 'تم الحفظ' : 'Saved') : (isAr ? 'غير محفوظ' : 'Unsaved')}</span>
+              <span className="hidden sm:inline">{saving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : savedFlag ? (isAr ? 'تم الحفظ' : 'Saved') : (isAr ? 'غير محفوظ' : 'Unsaved')}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleSave(true)}
               disabled={saving}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-800 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900 disabled:opacity-60"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-800 px-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900 disabled:opacity-60 sm:px-4"
             >
               <Save className="h-3.5 w-3.5" />
-              <span>{isAr ? 'حفظ ونشر' : 'Save & Publish'}</span>
+              <span className="hidden sm:inline">{isAr ? 'حفظ ونشر' : 'Save & Publish'}</span>
             </button>
           </div>
         </div>
 
         {saveError && (
-          <div className="mx-auto mt-1.5 flex max-w-[1600px] flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700" role="alert">
+          <div className="builder-save-error fixed inset-x-3 top-[56px] z-50 mx-auto flex max-w-[760px] flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 shadow-lg" role="alert">
             <span>{saveError}</span>
             {(saveError.includes('تأكيد البريد') || saveError.includes('Email confirmation')) && (
               <>
@@ -358,7 +358,7 @@ export const BuilderPage: React.FC = () => {
       </div>
 
       {/* Main Split Workspace */}
-      <div className="mx-auto grid w-full max-w-[1600px] flex-1 lg:grid-cols-12">
+      <div className="builder-workspace mx-auto grid w-full max-w-[1600px] flex-1 lg:grid-cols-12">
         {/* Editor Pane */}
         <div
           className={`glass-surface flex flex-col border-e border-slate-200/70 lg:col-span-6 xl:col-span-5 ${
