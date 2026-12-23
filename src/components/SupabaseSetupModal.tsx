@@ -16,7 +16,7 @@ export const SupabaseSetupModal: React.FC<SupabaseSetupModalProps> = ({ open, on
   if (!open) return null;
 
   const envSnippet = `VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
 VITE_SITE_URL=http://localhost:5173`;
 
   const edgeCmd = `supabase functions deploy parse-cv

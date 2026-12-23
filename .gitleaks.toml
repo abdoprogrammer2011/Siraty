@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Siraty placeholder values are not credentials"
+regexes = [
+  '''(?i)YOUR_(SUPABASE_ANON_KEY|PROJECT_ID|ANON_KEY|GEMINI_KEY|SUPABASE_URL)''',
+  '''(?i)your-(anon-public-key|project-id|gemini_key)''',
+  '''(?i)https://YOUR_PROJECT\\.supabase\\.co'''
+]
