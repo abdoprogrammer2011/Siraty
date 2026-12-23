@@ -190,7 +190,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) {
         const message = `${error.message} ${error.code || ''}`.toLowerCase();
         if (message.includes('email not confirmed') || message.includes('email_not_confirmed') || message.includes('not confirmed')) {
-          return { error: 'افتح بريدك الإلكتروني واضغط على رابط تأكيد البريد لإكمال تسجيل الدخول' };
+          return {
+            error: typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ar')
+              ? 'افتح بريدك الإلكتروني واضغط على رابط تأكيد البريد لإكمال تسجيل الدخول'
+              : 'Open your email and confirm your email address to complete sign-in',
+          };
         }
         return { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
       }
