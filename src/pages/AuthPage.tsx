@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Gift, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n';
 import { Logo } from '../components/Logo';
 import { ProfileRenderer } from '../components/ProfileRenderer';
 import { SAMPLE_PROFILES } from '../data/sampleProfiles';
+import { supabase } from '../lib/supabase';
 
 export const AuthPage: React.FC = () => {
   const [params] = useSearchParams();
@@ -26,6 +27,57 @@ export const AuthPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [callbackHandled, setCallbackHandled] = useState(false);
+
+  useEffect(() => {
+    if (!supabase || callbackHandled) return;
+    const authClient = supabase;
+    const code = params.get('code');
+    const tokenHash = params.get('token_hash');
+    const type = params.get('type');
+    const hash = typeof window !== 'undefined' ? new URLSearchParams(window.location.hash.replace(/^#/, '')) : null;
+    const hashError = hash?.get('error_description');
+    if (hashError) {
+      setError(hashError);
+      setCallbackHandled(true);
+      return;
+    }
+    if (code) {
+      setCallbackHandled(true);
+      setSubmitting(true);
+      void authClient.auth.exchangeCodeForSession(code)
+        .then(async ({ error }) => {
+          if (error) {
+            setError(isAr ? 'تعذر تأكيد البريد. حاول فتح رابط التأكيد مرة أخرى.' : 'Could not confirm your email. Please open the confirmation link again.');
+            return;
+          }
+          const refreshed = await authClient.auth.refreshSession();
+          if (refreshed.error) {
+            setError(isAr ? 'تم التأكيد لكن تعذر تحديث الجلسة. سجّل الدخول مرة أخرى.' : 'Email was confirmed but the session could not be refreshed. Please sign in again.');
+            return;
+          }
+          setInfo(isAr ? 'تم تأكيد البريد بنجاح.' : 'Email confirmed successfully.');
+          afterAuthRedirect();
+        })
+        .finally(() => setSubmitting(false));
+      return;
+    }
+    if (tokenHash) {
+      setCallbackHandled(true);
+      setSubmitting(true);
+      void authClient.auth.verifyOtp({ token_hash: tokenHash, type: type === 'signup' ? 'signup' : 'email' })
+        .then(async ({ error }) => {
+          if (error) {
+            setError(isAr ? 'تعذر تأكيد البريد.' : 'Could not confirm your email.');
+            return;
+          }
+          await authClient.auth.refreshSession();
+          setInfo(isAr ? 'تم تأكيد البريد بنجاح.' : 'Email confirmed successfully.');
+          afterAuthRedirect();
+        })
+        .finally(() => setSubmitting(false));
+    }
+  }, [callbackHandled, isAr, params]);
 
   const afterAuthRedirect = () => {
     if (refCode) navigate(`/redeem?code=${encodeURIComponent(refCode)}`);
