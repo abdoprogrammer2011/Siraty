@@ -97,6 +97,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadSupabaseAccount = async (userId: string, email: string, fallbackName: string) => {
     if (!supabase) return;
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData.user?.email_confirmed_at) {
+      await supabase.auth.signOut({ scope: 'local' });
+      setUser(null);
+      return;
+    }
     const { data } = await supabase
       .from('accounts')
       .select('id, email, full_name, role, is_verified, email_verified_at, plan, pro_lifetime, pro_expires_at, referred_by_code, preferred_locale, ai_parses_used, created_at')
@@ -109,7 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: data.email || email,
         full_name: data.full_name || fallbackName,
         role: data.role === 'admin' ? 'admin' : 'user',
-        is_verified: Boolean(data.is_verified),
+        is_verified: Boolean(data.is_verified) && Boolean(authData.user.email_confirmed_at),
         email_verified_at: data.email_verified_at,
         plan: data.plan === 'pro' ? 'pro' : 'free',
         pro_lifetime: Boolean(data.pro_lifetime),
@@ -125,6 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email,
         full_name: fallbackName,
         role: 'user',
+        is_verified: Boolean(authData.user.email_confirmed_at),
         plan: 'free',
         pro_lifetime: false,
         preferred_locale: 'ar',
@@ -186,7 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     if (supabase && isSupabaseConfigured) {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         const message = `${error.message} ${error.code || ''}`.toLowerCase();
         if (message.includes('email not confirmed') || message.includes('email_not_confirmed') || message.includes('not confirmed')) {
@@ -196,7 +203,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               : 'Open your email and confirm your email address to complete sign-in',
           };
         }
-        return { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
+        return { error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة' };
+      }
+      if (!data.user?.email_confirmed_at) {
+        await supabase.auth.signOut({ scope: 'local' });
+        setUser(null);
+        return { error: 'EMAIL_NOT_CONFIRMED' };
       }
       return {};
     }

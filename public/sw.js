@@ -23,6 +23,7 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(request.url);
   if (requestUrl.origin !== self.location.origin) return;
+  if (requestUrl.pathname === '/auth' || requestUrl.pathname.startsWith('/auth/')) return;
 
   event.respondWith((async () => {
     const cached = await caches.match(request);

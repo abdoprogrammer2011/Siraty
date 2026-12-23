@@ -28,6 +28,31 @@ export const AuthPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [callbackHandled, setCallbackHandled] = useState(false);
+  type VerificationStatus = 'normal' | 'verifying' | 'verification_failed' | 'unverified_blocked';
+  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>(
+    params.get('verification') === 'required' ? 'unverified_blocked' : 'normal'
+  );
+  const [verificationErrorCode, setVerificationErrorCode] = useState('');
+  const [verificationErrorMessage, setVerificationErrorMessage] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
+
+  const resendConfirmation = async () => {
+    if (!supabase || !email.trim() || resendCooldown > 0) return;
+    setResendCooldown(60);
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
+    if (error) {
+      setVerificationErrorCode(error.code || 'resend_failed');
+      setVerificationErrorMessage(error.message);
+    } else {
+      setInfo(isAr ? 'تم إرسال رابط تأكيد جديد.' : 'A new confirmation email was sent.');
+    }
+  };
 
   useEffect(() => {
     if (!supabase || callbackHandled) return;
@@ -38,9 +63,22 @@ export const AuthPage: React.FC = () => {
     const hash = typeof window !== 'undefined' ? new URLSearchParams(window.location.hash.replace(/^#/, '')) : null;
     const hashError = hash?.get('error_description');
     if (hashError) {
-      setError(hashError);
+      setVerificationStatus('verification_failed');
+      setVerificationErrorCode(hash?.get('error_code') || 'verification_failed');
+      setVerificationErrorMessage(hashError);
       setCallbackHandled(true);
       return;
+    }
+    if (params.get('error') || params.get('error_code')) {
+      setVerificationStatus('verification_failed');
+      setVerificationErrorCode(params.get('error_code') || params.get('error') || 'verification_failed');
+      setVerificationErrorMessage(params.get('error_description') || params.get('error') || '');
+      setCallbackHandled(true);
+      void authClient.auth.signOut({ scope: 'local' });
+      return;
+    }
+    if (code || tokenHash || (hash?.get('access_token') && hash?.get('refresh_token'))) {
+      setVerificationStatus('verifying');
     }
     const hashAccessToken = hash?.get('access_token');
     const hashRefreshToken = hash?.get('refresh_token');
@@ -50,11 +88,23 @@ export const AuthPage: React.FC = () => {
       void authClient.auth.setSession({ access_token: hashAccessToken, refresh_token: hashRefreshToken })
         .then(async ({ error }) => {
           if (error) {
-            setError(isAr ? 'تعذر إكمال تأكيد البريد.' : 'Could not complete email confirmation.');
+            setVerificationStatus('verification_failed');
+            setVerificationErrorCode(error.code || 'verification_failed');
+            setVerificationErrorMessage(error.message);
             return;
           }
-          await authClient.auth.refreshSession();
+          const refreshed = await authClient.auth.refreshSession();
+          if (refreshed.error || !refreshed.data.user?.email_confirmed_at) {
+            await authClient.auth.signOut({ scope: 'local' });
+            setVerificationStatus(refreshed.error ? 'verification_failed' : 'unverified_blocked');
+            if (refreshed.error) {
+              setVerificationErrorCode(refreshed.error.code || 'session_refresh_failed');
+              setVerificationErrorMessage(refreshed.error.message);
+            }
+            return;
+          }
           setInfo(isAr ? 'تم تأكيد البريد بنجاح.' : 'Email confirmed successfully.');
+          setVerificationStatus('normal');
           afterAuthRedirect();
         })
         .finally(() => setSubmitting(false));
@@ -66,15 +116,25 @@ export const AuthPage: React.FC = () => {
       void authClient.auth.exchangeCodeForSession(code)
         .then(async ({ error }) => {
           if (error) {
-            setError(isAr ? 'تعذر تأكيد البريد. حاول فتح رابط التأكيد مرة أخرى.' : 'Could not confirm your email. Please open the confirmation link again.');
+            setVerificationStatus('verification_failed');
+            setVerificationErrorCode(error.code || 'verification_failed');
+            setVerificationErrorMessage(error.message);
             return;
           }
           const refreshed = await authClient.auth.refreshSession();
           if (refreshed.error) {
-            setError(isAr ? 'تم التأكيد لكن تعذر تحديث الجلسة. سجّل الدخول مرة أخرى.' : 'Email was confirmed but the session could not be refreshed. Please sign in again.');
+            setVerificationStatus('verification_failed');
+            setVerificationErrorCode(refreshed.error.code || 'session_refresh_failed');
+            setVerificationErrorMessage(refreshed.error.message);
+            return;
+          }
+          if (!refreshed.data.user?.email_confirmed_at) {
+            await authClient.auth.signOut({ scope: 'local' });
+            setVerificationStatus('unverified_blocked');
             return;
           }
           setInfo(isAr ? 'تم تأكيد البريد بنجاح.' : 'Email confirmed successfully.');
+          setVerificationStatus('normal');
           afterAuthRedirect();
         })
         .finally(() => setSubmitting(false));
@@ -86,11 +146,19 @@ export const AuthPage: React.FC = () => {
       void authClient.auth.verifyOtp({ token_hash: tokenHash, type: type === 'signup' ? 'signup' : 'email' })
         .then(async ({ error }) => {
           if (error) {
-            setError(isAr ? 'تعذر تأكيد البريد.' : 'Could not confirm your email.');
+            setVerificationStatus('verification_failed');
+            setVerificationErrorCode(error.code || 'verification_failed');
+            setVerificationErrorMessage(error.message);
             return;
           }
-          await authClient.auth.refreshSession();
+          const refreshed = await authClient.auth.refreshSession();
+          if (refreshed.error || !refreshed.data.user?.email_confirmed_at) {
+            await authClient.auth.signOut({ scope: 'local' });
+            setVerificationStatus('unverified_blocked');
+            return;
+          }
           setInfo(isAr ? 'تم تأكيد البريد بنجاح.' : 'Email confirmed successfully.');
+          setVerificationStatus('normal');
           afterAuthRedirect();
         })
         .finally(() => setSubmitting(false));
@@ -143,6 +211,45 @@ export const AuthPage: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  if (verificationStatus === 'verifying') {
+    return (
+      <main className="grid min-h-[70vh] place-items-center p-6 text-center">
+        <div role="status" className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+          <Loader2 className="mx-auto h-8 w-8 animate-spin text-emerald-700" />
+          <h1 className="mt-4 text-xl font-bold">{isAr ? 'جارٍ تأكيد البريد...' : 'Confirming email...'}</h1>
+        </div>
+      </main>
+    );
+  }
+  if (verificationStatus === 'verification_failed') {
+    return (
+      <main className="grid min-h-[70vh] place-items-center p-6">
+        <section role="alert" dir={isAr ? 'rtl' : 'ltr'} className="w-full max-w-md rounded-3xl border border-red-200 bg-white p-7 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-red-800">{isAr ? 'تعذر تأكيد البريد' : 'Email confirmation failed'}</h1>
+          <p dir="ltr" className="mt-3 rounded-lg bg-red-50 p-3 text-xs font-mono text-red-800">{verificationErrorCode}</p>
+          {verificationErrorMessage && <p className="mt-2 text-sm text-slate-600">{verificationErrorMessage}</p>}
+          <button type="button" onClick={() => void resendConfirmation()} disabled={resendCooldown > 0 || !email.trim()} className="mt-5 min-h-11 w-full rounded-xl bg-emerald-700 text-sm font-bold text-white disabled:opacity-60">
+            {resendCooldown > 0 ? `${isAr ? 'إعادة المحاولة خلال' : 'Retry in'} ${resendCooldown}s` : (isAr ? 'إعادة إرسال تأكيد البريد' : 'Resend confirmation email')}
+          </button>
+          {!email.trim() && <p className="mt-2 text-xs text-slate-500">{isAr ? 'اكتب بريدك في صفحة التسجيل أولًا.' : 'Enter your email on the sign-up page first.'}</p>}
+        </section>
+      </main>
+    );
+  }
+  if (verificationStatus === 'unverified_blocked') {
+    return (
+      <main className="grid min-h-[70vh] place-items-center p-6">
+        <section dir={isAr ? 'rtl' : 'ltr'} className="w-full max-w-md rounded-3xl border border-amber-200 bg-white p-7 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900">{isAr ? 'البريد غير مؤكد' : 'Email not confirmed'}</h1>
+          <p className="mt-2 text-sm text-slate-600">{isAr ? 'افتح بريدك واضغط رابط التأكيد قبل الدخول.' : 'Open your email and confirm it before continuing.'}</p>
+          <button type="button" onClick={() => void resendConfirmation()} disabled={resendCooldown > 0 || !email.trim()} className="mt-5 min-h-11 w-full rounded-xl bg-emerald-700 text-sm font-bold text-white disabled:opacity-60">
+            {resendCooldown > 0 ? `${isAr ? 'إعادة المحاولة خلال' : 'Retry in'} ${resendCooldown}s` : (isAr ? 'إعادة إرسال تأكيد البريد' : 'Resend confirmation email')}
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="hero-surface flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-8 sm:px-6">

@@ -23,7 +23,9 @@ function ProtectedRoute({ children }: { children: React.ReactElement }) {
       </div>
     );
   }
-  return user ? children : <Navigate to="/auth" replace />;
+  if (!user) return <Navigate to="/auth" replace />;
+  if (!user.is_verified) return <Navigate to="/auth?verification=required" replace />;
+  return children;
 }
 
 function AppShell() {
