@@ -123,6 +123,8 @@ create table if not exists public.siraty_pages (
   username text not null unique,
   mode text not null default 'both' check (mode in ('bio', 'cv', 'both')),
   locale text not null default 'ar' check (locale in ('ar', 'en')),
+  language_mode text not null default 'ar' check (language_mode in ('ar','en','bilingual')),
+  default_locale text not null default 'ar' check (default_locale in ('ar','en')),
   is_published boolean not null default true,
   hide_watermark boolean not null default false,
   noindex boolean not null default false,
@@ -188,6 +190,8 @@ alter table public.siraty_pages add column if not exists banned_at timestamptz;
 alter table public.siraty_pages add column if not exists design_config jsonb not null default '{}'::jsonb;
 alter table public.siraty_pages add column if not exists noindex boolean not null default false;
 alter table public.siraty_pages add column if not exists translations jsonb not null default '{}'::jsonb;
+alter table public.siraty_pages add column if not exists language_mode text not null default 'ar';
+alter table public.siraty_pages add column if not exists default_locale text not null default 'ar';
 alter table public.siraty_pages add column if not exists maintenance boolean not null default false;
 alter table public.siraty_pages add column if not exists maintenance_message text not null default '';
 alter table public.siraty_pages add column if not exists nfc_destination text not null default 'bio';

@@ -279,6 +279,8 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
         locale: cleanPage.locale,
         is_published: cleanPage.is_published,
         hide_watermark: cleanPage.hide_watermark,
+        language_mode: cleanPage.language_mode ?? 'ar',
+        default_locale: cleanPage.default_locale ?? cleanPage.locale,
         noindex: cleanPage.noindex ?? false,
         translations: cleanPage.translations ?? {},
         maintenance: cleanPage.maintenance ?? false,

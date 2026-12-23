@@ -92,6 +92,49 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend className="mb-2 text-xs font-bold text-slate-700">
+          {isAr ? 'لغات الصفحة' : 'Page languages'}
+        </legend>
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+          {([
+            ['ar', isAr ? 'العربية فقط' : 'Arabic only'],
+            ['en', isAr ? 'إنجليزية فقط' : 'English only'],
+            ['bilingual', isAr ? 'عربي + إنجليزي' : 'Bilingual'],
+          ] as const).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onChange({
+                language_mode: mode,
+                default_locale: mode === 'en' ? 'en' : 'ar',
+                locale: mode === 'en' ? 'en' : 'ar',
+              })}
+              className={`min-h-10 rounded-lg px-2 text-[11px] font-bold ${
+                (page.language_mode ?? 'ar') === mode
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {(page.language_mode ?? 'ar') === 'bilingual' && (
+          <label className="mt-3 block text-xs font-bold text-slate-700">
+            {isAr ? 'اللغة الافتراضية' : 'Default locale'}
+            <select
+              value={page.default_locale || 'ar'}
+              onChange={(e) => onChange({ default_locale: e.target.value as 'ar' | 'en', locale: e.target.value as 'ar' | 'en' })}
+              className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3"
+            >
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        )}
+      </fieldset>
+
       {/* Page Language */}
       <fieldset>
         <legend className="mb-2 text-xs font-bold text-slate-700">

@@ -20,7 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { getFontClass, getTheme } from '../data/themes';
-import { SiratyPage, resolveDesignConfig } from '../types/siraty';
+import { Locale, SiratyPage, resolveDesignConfig } from '../types/siraty';
 import { downloadVCard } from '../lib/cardGenerator';
 import { PLATFORM_META, PlatformIcon } from './PlatformIcon';
 
@@ -30,6 +30,7 @@ interface ProfileRendererProps {
   onLinkClick?: (linkId: string, platform: string) => void;
   onOpenShare?: () => void;
   onActionEvent?: (eventType: 'whatsapp' | 'vcard') => void;
+  displayLocale?: Locale;
 }
 
 export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
@@ -38,12 +39,19 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
   onLinkClick,
   onOpenShare,
   onActionEvent,
+  displayLocale,
 }) => {
   const theme = getTheme(page.theme_id);
   const cfg = resolveDesignConfig(page.design_config);
   const accent = page.accent_color || theme.accent;
   const fontClass = getFontClass(page.font_family);
-  const isAr = page.locale === 'ar';
+  const isAr = (displayLocale || page.default_locale || page.locale) === 'ar';
+  const localeContent = page.translations?.[isAr ? 'ar' : 'en'];
+  const alternateContent = page.translations?.[isAr ? 'en' : 'ar'];
+  const displayName = localeContent?.display_name?.trim() || alternateContent?.display_name?.trim() || page.display_name;
+  const headline = localeContent?.headline?.trim() || alternateContent?.headline?.trim() || page.headline;
+  const bio = localeContent?.bio?.trim() || alternateContent?.bio?.trim() || page.bio;
+  const location = localeContent?.location?.trim() || alternateContent?.location?.trim() || page.location;
 
   const [activeTab, setActiveTab] = useState<'bio' | 'cv'>(page.mode === 'cv' ? 'cv' : 'bio');
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
@@ -173,14 +181,6 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
     setCopiedTag(key);
     setTimeout(() => setCopiedTag(null), 1600);
   };
-
-  const initials = page.display_name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0] || '')
-    .join('')
-    .toUpperCase();
 
   const enabledLinks = page.links.filter((l) => l.enabled);
   const waHref = page.whatsapp
@@ -354,7 +354,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
               {page.avatar_url ? (
                 <img
                   src={page.avatar_url}
-                  alt={page.display_name}
+                  alt={displayName}
                   className={`${compact ? 'h-20 w-20' : 'h-24 w-24 sm:h-28 sm:w-28'} ${avatarRadiusClass} object-cover bg-slate-100 border-2`}
                   style={{ borderColor: theme.cardBg }}
                 />
@@ -363,7 +363,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
                   className={`${compact ? 'h-20 w-20 text-2xl' : 'h-24 w-24 sm:h-28 sm:w-28 text-3xl'} flex items-center justify-center ${avatarRadiusClass} font-extrabold border-2`}
                   style={{ background: theme.chipBg, color: accent, borderColor: theme.cardBg }}
                 >
-                  {initials || 'S'}
+                  {displayName.trim().split(/\s+/).slice(0,2).map((p)=>p[0]).join('').toUpperCase() || 'S'}
                 </div>
               )}
               {page.availability && (
@@ -382,7 +382,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
                 }`}
                 style={{ color: theme.textPrimary }}
               >
-                <span>{page.display_name}</span>
+                <span>{displayName}</span>
                 {cfg.show_verified_badge && (
                   <BadgeCheck className="h-5 w-5 shrink-0" style={{ color: accent }} aria-label="Verified" />
                 )}
@@ -395,7 +395,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
                   }`}
                   style={{ color: accent }}
                 >
-                  {page.headline}
+                  {headline}
                 </p>
               )}
 
@@ -408,7 +408,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
                 {page.location && (
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                    {page.location}
+                    {location}
                   </span>
                 )}
                 {page.availability && (
@@ -431,7 +431,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
               }`}
               style={{ color: theme.textSecondary }}
             >
-              {page.bio}
+              {bio}
             </p>
           )}
 

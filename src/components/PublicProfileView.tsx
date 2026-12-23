@@ -378,16 +378,18 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 pb-1">
-                  <button
-                    type="button"
-                    onClick={() => onDisplayLocaleChange(isAr ? 'en' : 'ar')}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:opacity-80"
-                    style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
-                    aria-label={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
-                  >
-                    <Languages className="h-4 w-4" aria-hidden="true" />
-                    {isAr ? 'EN' : 'عربي'}
-                  </button>
+                  {(page.language_mode ?? 'ar') === 'bilingual' && (
+                    <button
+                      type="button"
+                      onClick={() => onDisplayLocaleChange(isAr ? 'en' : 'ar')}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:opacity-80"
+                      style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                      aria-label={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+                    >
+                      <Languages className="h-4 w-4" aria-hidden="true" />
+                      {isAr ? 'EN' : 'عربي'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onOpenShare}

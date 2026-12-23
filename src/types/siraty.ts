@@ -1,4 +1,5 @@
 export type Locale = 'ar' | 'en';
+export type LanguageMode = 'ar' | 'en' | 'bilingual';
 export type PageMode = 'bio' | 'cv' | 'both';
 export type UserRole = 'user' | 'admin';
 export type ButtonStyle = 'rounded' | 'pill' | 'sharp' | 'brutal';
@@ -134,6 +135,8 @@ export interface SiratyPage {
   locale: Locale;
   is_published: boolean;
   hide_watermark: boolean;
+  language_mode?: LanguageMode;
+  default_locale?: Locale;
   noindex?: boolean;
   maintenance?: boolean;
   maintenance_message?: string;

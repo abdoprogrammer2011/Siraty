@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   ExternalLink,
   FileText,
   Link2,
@@ -15,6 +14,9 @@ import {
   Smartphone,
   Sparkles,
   User,
+  MoreHorizontal,
+  LayoutDashboard,
+  ShieldCheck,
 } from 'lucide-react';
 import { SiratyPage } from '../types/siraty';
 import { supabase } from '../lib/supabase';
@@ -51,6 +53,12 @@ export const BuilderPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [previewLocale, setPreviewLocale] = useState<'ar' | 'en'>('ar');
+
+  useEffect(() => {
+    if (page) setPreviewLocale((page.default_locale || page.locale || 'ar') as 'ar' | 'en');
+  }, [page?.id]);
   const pageRef = useRef<SiratyPage | null>(null);
   const saveBlockedRef = useRef(false);
 
@@ -186,10 +194,10 @@ export const BuilderPage: React.FC = () => {
     setSaveError(null);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (publish = false) => {
     if (!page) return;
     saveBlockedRef.current = false;
-    const snapshot = page;
+    const snapshot = publish ? { ...page, is_published: true } : page;
     const snapshotJson = JSON.stringify(snapshot);
     setSaving(true);
     setSaveError(null);
@@ -246,12 +254,15 @@ export const BuilderPage: React.FC = () => {
               <BackArrow className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t.builderBack}</span>
             </Link>
-            <p dir="ltr" className="min-w-0 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-mono text-slate-700">
+            <button
+              type="button"
+              dir="ltr"
+              onClick={() => navigator.clipboard.writeText(`${publicHost}/${page.username}`)}
+              title={isAr ? 'نسخ الرابط' : 'Copy page URL'}
+              className="min-w-0 max-w-[260px] truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-mono text-slate-700 hover:bg-white"
+            >
               {publicHost}/{page.username}
-            </p>
-            <p dir="ltr" className="hidden truncate text-[10px] text-slate-500 xl:block">
-              updated_at: {page.updated_at || '—'}
-            </p>
+            </button>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -273,29 +284,51 @@ export const BuilderPage: React.FC = () => {
               <span>{t.viewPage}</span>
             </a>
 
-            {page && localStorage.getItem(`siraty-ai-snapshot-${page.id}`) && (
-              <button type="button" onClick={restoreAiSnapshot} className="hidden h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 sm:inline-flex">
-                {isAr ? 'استعادة نسخة AI' : 'Restore AI snapshot'}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMoreOpen((open) => !open)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                aria-label={isAr ? 'المزيد' : 'More'}
+              >
+                <MoreHorizontal className="h-4 w-4" />
               </button>
-            )}
+              {moreOpen && (
+                <div dir={isAr ? 'rtl' : 'ltr'} className="absolute end-0 top-11 z-50 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                  {page && localStorage.getItem(`siraty-ai-snapshot-${page.id}`) && (
+                    <button type="button" onClick={() => { restoreAiSnapshot(); setMoreOpen(false); }} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                      <Sparkles className="h-3.5 w-3.5" /> {isAr ? 'استعادة نسخة AI' : 'Restore AI snapshot'}
+                    </button>
+                  )}
+                  <Link to="/dashboard" onClick={() => setMoreOpen(false)} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <LayoutDashboard className="h-3.5 w-3.5" /> {isAr ? 'لوحة التحكم' : 'Dashboard'}
+                  </Link>
+                  {user?.role === 'admin' && (
+                    <Link to="/admin" onClick={() => setMoreOpen(false)} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                      <ShieldCheck className="h-3.5 w-3.5" /> Admin
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => void handleSave(false)}
               disabled={saving}
-              className={`relative inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-extrabold text-white shadow-sm transition-colors ${
-                savedFlag ? 'bg-emerald-900' : 'bg-emerald-800 hover:bg-emerald-900'
-              } disabled:opacity-60`}
+              className="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             >
-              {!savedFlag && <span className="absolute -start-1 -top-1 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white" aria-label="Unsaved changes" />}
-              {saving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : savedFlag ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                <Save className="h-3.5 w-3.5" />
-              )}
-              <span>{saving ? t.saving : savedFlag ? t.saved : t.saveBtn}</span>
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${savedFlag ? 'bg-emerald-500' : 'bg-amber-400'}`} />}
+              <span>{saving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : savedFlag ? (isAr ? 'تم الحفظ' : 'Saved') : (isAr ? 'غير محفوظ' : 'Unsaved')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave(true)}
+              disabled={saving}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-800 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900 disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{isAr ? 'حفظ ونشر' : 'Save & Publish'}</span>
             </button>
           </div>
         </div>
@@ -384,11 +417,25 @@ export const BuilderPage: React.FC = () => {
             backgroundColor: '#f7faf8',
           }}
         >
+          {(page.language_mode ?? 'ar') === 'bilingual' && (
+            <div className="sticky top-2 z-20 mb-3 flex rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur">
+              {(['ar', 'en'] as const).map((localeMode) => (
+                <button
+                  key={localeMode}
+                  type="button"
+                  onClick={() => setPreviewLocale(localeMode)}
+                  className={`h-8 rounded-lg px-3 text-[11px] font-bold ${previewLocale === localeMode ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                >
+                  {localeMode === 'ar' ? 'AR' : 'EN'}
+                </button>
+              ))}
+            </div>
+          )}
           {previewDevice === 'mobile' ? (
             <div className="relative my-auto w-full max-w-[390px] rounded-[2.2rem] border border-slate-300 bg-slate-100 p-2 shadow-[0_24px_70px_rgba(15,23,42,.18)]">
               <div className="mx-auto mb-2 h-4 w-24 rounded-full bg-slate-300" />
               <div className="h-[640px] overflow-y-auto rounded-[1.65rem] bg-white">
-                <ProfileRenderer page={page} compact onOpenShare={() => setTab('share')} />
+                <ProfileRenderer page={page} compact displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
               </div>
             </div>
           ) : (
@@ -402,7 +449,7 @@ export const BuilderPage: React.FC = () => {
                 </span>
               </div>
               <div className="max-h-[650px] overflow-y-auto">
-                <ProfileRenderer page={page} compact onOpenShare={() => setTab('share')} />
+                <ProfileRenderer page={page} compact displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
               </div>
             </div>
           )}

@@ -82,6 +82,7 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
   const [error, setError] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
   const [pendingUpdates, setPendingUpdates] = useState<Partial<SiratyPage> | null>(null);
+  const [fillingTranslation, setFillingTranslation] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
@@ -100,6 +101,30 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
     setError(null);
     const plain = await readFileTextIfPlain(picked);
     if (plain) setCvText(plain);
+  };
+
+  const fillMissingTranslations = async () => {
+    if (!cvText.trim() && !file) {
+      setError(isAr ? 'أضف النص أو الملف أولًا.' : 'Add the source text or file first.');
+      return;
+    }
+    setFillingTranslation(true);
+    setError(null);
+    try {
+      const targetLocale = page.default_locale === 'ar' ? 'en' : 'ar';
+      const parsed = await parseCvWithAI({ text: cvText, file, targetLocale, existingPage: page });
+      const current = page.translations?.[targetLocale] || {};
+      if (!current.display_name) current.display_name = parsed.display_name;
+      if (!current.headline) current.headline = parsed.headline;
+      if (!current.bio) current.bio = parsed.bio;
+      if (!current.location) current.location = parsed.location;
+      onApply({ translations: { ...page.translations, [targetLocale]: current } });
+      setResultMsg(isAr ? 'تمت تعبئة النصوص الناقصة فقط.' : 'Missing translation fields filled only.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isAr ? 'تعذر تعبئة الترجمة.' : 'Could not fill translation.'));
+    } finally {
+      setFillingTranslation(false);
+    }
   };
 
   const handleGenerate = async () => {
@@ -168,6 +193,11 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
 
   return (
     <div className="space-y-5">
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-bold text-slate-600">
+        <span className="rounded-lg bg-white px-2 py-2 text-center text-slate-900 shadow-sm">1 · {isAr ? 'المصدر' : 'Source'}</span>
+        <span className="px-2 py-2 text-center">2 · {isAr ? 'مراجعة' : 'Diff'}</span>
+        <span className="px-2 py-2 text-center">3 · {isAr ? 'تطبيق' : 'Apply'}</span>
+      </div>
       <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 p-4">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
@@ -183,6 +213,17 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
                 : 'Upload a PDF/TXT/MD file or paste your resume/portfolio text to auto-fill links, experience, skills, and projects.'}
             </p>
           </div>
+          {(page.language_mode ?? 'ar') === 'bilingual' && (
+            <button
+              type="button"
+              onClick={() => void fillMissingTranslations()}
+              disabled={fillingTranslation}
+              className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-bold text-emerald-800 disabled:opacity-60"
+            >
+              {fillingTranslation ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {isAr ? 'تعبئة الترجمات الناقصة فقط' : 'Fill missing translations only'}
+            </button>
+          )}
         </div>
         <p className="mt-3 rounded-lg border border-emerald-200 bg-white/70 px-3 py-2 text-[11px] font-semibold text-emerald-900">
           {user?.plan === 'pro'

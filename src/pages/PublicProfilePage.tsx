@@ -36,7 +36,11 @@ export const PublicProfilePage: React.FC = () => {
         if (!active) return;
         setPage(found);
         if (found && !found.is_banned) {
-          setDisplayLocale(found.locale);
+          setDisplayLocale(found.language_mode === 'bilingual'
+            ? (found.default_locale || found.locale)
+            : found.language_mode === 'en'
+              ? 'en'
+              : 'ar');
           document.title = `${found.display_name} | سيرتي Siraty`;
           trackProfileEvent(found.id, 'view');
         }
