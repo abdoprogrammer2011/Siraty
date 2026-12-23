@@ -1,0 +1,354 @@
+// Supabase Edge Function: parse-cv
+// Deploy: supabase functions deploy parse-cv
+// Secret: supabase secrets set GEMINI_API_KEY=your_gemini_api_key
+
+import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+
+const allowedOrigins = new Set(
+  (Deno.env.get('ALLOWED_APP_ORIGINS') || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') || '';
+  return {
+  'Access-Control-Allow-Origin': allowedOrigins.has(origin) ? origin : 'null',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Vary': 'Origin',
+  };
+}
+
+const SYSTEM_PROMPT = `
+You are Siraty (سيرتي) AI — an expert bilingual (Arabic & English) CV, Resume, and Portfolio parser.
+Extract structured profile data from the provided text or document and return STRICT JSON matching this exact shape (no markdown code fences, no extra prose):
+
+{
+  "display_name": "string",
+  "headline": "string (short role / title)",
+  "bio": "string (2-3 crisp sentences summary)",
+  "location": "string (city, country if present)",
+  "availability": "string (e.g. Available for freelance / متاح للعمل)",
+  "email": "string",
+  "phone": "string",
+  "whatsapp": "string (digits with country code if present, e.g. 2010xxxxxxxx)",
+  "website": "string",
+  "links": [
+    { "platform": "linkedin|github|behance|instagram|facebook|tiktok|youtube|x|whatsapp|website|instapay", "label": "string", "url": "string" }
+  ],
+  "experiences": [
+    { "role": "string", "company": "string", "period": "string", "description": "string" }
+  ],
+  "education": [
+    { "degree": "string", "school": "string", "period": "string" }
+  ],
+  "skills": ["string"],
+  "languages": [
+    { "name": "string", "level": "string" }
+  ],
+  "projects": [
+    { "title": "string", "description": "string", "url": "string", "tags": ["string"] }
+  ],
+  "certifications": [
+    { "title": "string", "issuer": "string", "year": "string" }
+  ]
+}
+
+Rules:
+- Preserve the dominant language of the input (Arabic stays Arabic, English stays English), unless targetLocale specifies otherwise.
+- Normalize URLs to include https:// when missing (except email/phone).
+- Never invent fake companies, degrees, or emails not present in the source; leave unknown strings empty.
+- Infer clean concise skills and a polished 2-sentence bio summary from the source text.
+`;
+
+const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_TEXT_LENGTH = 30_000;
+const ALLOWED_FILE_TYPES = new Set([
+  'application/pdf',
+  'text/plain',
+  'text/markdown',
+  'application/json',
+  'text/csv',
+]);
+
+function jsonResponse(req: Request, status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
+  });
+}
+
+async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
+  const contentLength = Number(req.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    throw new Error('PAYLOAD_TOO_LARGE');
+  }
+  if (!req.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+    throw new Error('JSON_REQUIRED');
+  }
+  if (!req.body) throw new Error('INVALID_BODY');
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_REQUEST_BYTES) {
+        await reader.cancel();
+        throw new Error('PAYLOAD_TOO_LARGE');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('INVALID_BODY');
+  }
+  return parsed as Record<string, unknown>;
+}
+
+const STRING_FIELDS = new Set([
+  'display_name', 'headline', 'bio', 'location', 'availability',
+  'email', 'phone', 'whatsapp', 'website',
+]);
+
+function cleanText(value: unknown, maxLength = 500): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string') && value.length <= 100;
+}
+
+function isValidParsedProfile(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  for (const field of STRING_FIELDS) {
+    if (record[field] !== undefined && typeof record[field] !== 'string') return false;
+  }
+  for (const field of ['links', 'experiences', 'education', 'skills', 'languages', 'projects', 'certifications']) {
+    if (record[field] !== undefined && !Array.isArray(record[field])) return false;
+  }
+  if (record.skills !== undefined && !isStringArray(record.skills)) return false;
+  for (const field of ['links', 'experiences', 'education', 'languages', 'projects', 'certifications']) {
+    const items = record[field];
+    if (Array.isArray(items) && items.length > 100) return false;
+  }
+  return true;
+}
+
+function sanitizeParsedProfile(value: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const field of STRING_FIELDS) {
+    output[field] = cleanText(value[field], field === 'bio' ? 1500 : 500);
+  }
+
+  output.links = Array.isArray(value.links)
+    ? value.links.slice(0, 100).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item) => ({
+        platform: cleanText(item.platform, 40),
+        label: cleanText(item.label, 120),
+        url: cleanText(item.url, 1000),
+      }))
+    : [];
+  output.experiences = Array.isArray(value.experiences)
+    ? value.experiences.slice(0, 100).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item) => ({
+        role: cleanText(item.role, 200),
+        company: cleanText(item.company, 200),
+        period: cleanText(item.period, 80),
+        description: cleanText(item.description, 2000),
+      }))
+    : [];
+  output.education = Array.isArray(value.education)
+    ? value.education.slice(0, 100).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item) => ({
+        degree: cleanText(item.degree, 200),
+        school: cleanText(item.school, 200),
+        period: cleanText(item.period, 80),
+      }))
+    : [];
+  output.skills = isStringArray(value.skills) ? value.skills.slice(0, 100).map((item) => cleanText(item, 100)).filter(Boolean) : [];
+  output.languages = Array.isArray(value.languages)
+    ? value.languages.slice(0, 100).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item) => ({
+        name: cleanText(item.name, 100),
+        level: cleanText(item.level, 100),
+      }))
+    : [];
+  output.projects = Array.isArray(value.projects)
+    ? value.projects.slice(0, 100).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item) => ({
+        title: cleanText(item.title, 200),
+        description: cleanText(item.description, 2000),
+        url: cleanText(item.url, 1000),
+        tags: isStringArray(item.tags) ? item.tags.slice(0, 30).map((tag) => cleanText(tag, 80)).filter(Boolean) : [],
+      }))
+    : [];
+  output.certifications = Array.isArray(value.certifications)
+    ? value.certifications.slice(0, 100).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item) => ({
+        title: cleanText(item.title, 200),
+        issuer: cleanText(item.issuer, 200),
+        year: cleanText(item.year, 20),
+      }))
+    : [];
+  return output;
+}
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
+  if (req.method !== 'POST') return jsonResponse(req, 405, { error: 'Method not allowed' });
+
+  const authHeader = req.headers.get('Authorization') || '';
+  const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!tokenMatch) return jsonResponse(req, 401, { error: 'Authentication required' });
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse(req, 503, { error: 'The analysis service is not configured' });
+  }
+
+  try {
+    const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: authError } = await supabaseAdmin.auth.getUser(tokenMatch[1]);
+    if (authError || !userData.user) return jsonResponse(req, 401, { error: 'Invalid or expired session' });
+
+    let body: Record<string, unknown>;
+    try {
+      body = await readJsonBody(req);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      const status = code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+      return jsonResponse(req, status, {
+        error: status === 413 ? 'Request exceeds the 12 MB limit' : 'A valid JSON request is required',
+      });
+    }
+
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const fileBase64 = typeof body.fileBase64 === 'string' ? body.fileBase64 : '';
+    const fileMimeType = typeof body.fileMimeType === 'string' ? body.fileMimeType.toLowerCase() : '';
+    const targetLocale = body.targetLocale === 'en' ? 'en' : 'ar';
+    const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : '';
+    if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) {
+      return jsonResponse(req, 400, { error: 'A valid request key is required' });
+    }
+
+    if (!text && !fileBase64) return jsonResponse(req, 400, { error: 'Provide CV text or a file' });
+    if (text.length > MAX_TEXT_LENGTH) {
+      return jsonResponse(req, 413, { error: 'CV text exceeds the 30,000 character limit' });
+    }
+    if (fileBase64) {
+      if (!ALLOWED_FILE_TYPES.has(fileMimeType)) {
+        return jsonResponse(req, 415, { error: 'This file type is not supported' });
+      }
+      if (fileBase64.length > 4 * Math.ceil(MAX_FILE_BYTES / 3)) {
+        return jsonResponse(req, 413, { error: 'Files must be 8 MB or smaller' });
+      }
+      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(fileBase64)) {
+        return jsonResponse(req, 400, { error: 'File data is invalid' });
+      }
+
+      let decodedFile: string;
+      try {
+        decodedFile = atob(fileBase64);
+      } catch {
+        return jsonResponse(req, 400, { error: 'File data is invalid' });
+      }
+      if (decodedFile.length > MAX_FILE_BYTES) {
+        return jsonResponse(req, 413, { error: 'Files must be 8 MB or smaller' });
+      }
+      if (fileMimeType === 'application/pdf' && !decodedFile.startsWith('%PDF-')) {
+        return jsonResponse(req, 400, { error: 'The uploaded file is not a valid PDF' });
+      }
+    }
+
+    const { data: quota, error: quotaError } = await supabaseAdmin.rpc('consume_ai_parse', {
+      p_user_id: userData.user.id,
+      p_idempotency_key: idempotencyKey,
+    });
+    if (quotaError) return jsonResponse(req, 503, { error: 'Could not verify AI usage limits' });
+    if (!quota?.ok) {
+      if (quota?.code === 'FREE_QUOTA_EXCEEDED') {
+        return jsonResponse(req, 429, { error: 'The free AI parsing allowance has been used' });
+      }
+      if (quota?.code === 'RATE_LIMITED') {
+        return jsonResponse(req, 429, { error: 'Too many requests. Please try again shortly' });
+      }
+      if (quota?.code === 'COOLDOWN') {
+        return jsonResponse(req, 429, { error: 'Please wait a few seconds before trying again' });
+      }
+      if (quota?.code === 'DUPLICATE_REQUEST') {
+        return jsonResponse(req, 409, { error: 'This request has already been processed' });
+      }
+      return jsonResponse(req, 403, { error: 'The account could not use the analysis service' });
+    }
+
+    const geminiKey = Deno.env.get('GEMINI_API_KEY');
+    if (!geminiKey) return jsonResponse(req, 503, { error: 'The analysis service is not configured' });
+
+    const parts: Array<Record<string, unknown>> = [
+      {
+        text: `${SYSTEM_PROMPT}\nTarget language preference: ${targetLocale === 'ar' ? 'Arabic (keep English technical terms where natural)' : 'English'}.`,
+      },
+    ];
+
+    if (fileBase64) {
+      parts.push({ inline_data: { mime_type: fileMimeType, data: fileBase64 } });
+    }
+    if (text) parts.push({ text: `SOURCE CV / PORTFOLIO CONTENT:\n${text}` });
+
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      }
+    );
+
+    if (!geminiRes.ok) {
+      console.error('CV analysis provider returned a non-success status');
+      return jsonResponse(req, 502, { error: 'CV analysis is temporarily unavailable' });
+    }
+
+    try {
+      const result = await geminiRes.json();
+      const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (typeof rawText !== 'string') throw new Error('Missing model output');
+      const parsed = JSON.parse(rawText);
+      if (!isValidParsedProfile(parsed)) {
+        throw new Error('Invalid model output');
+      }
+      return jsonResponse(req, 200, { data: sanitizeParsedProfile(parsed) });
+    } catch {
+      return jsonResponse(req, 502, { error: 'CV analysis returned an invalid response' });
+    }
+  } catch {
+    console.error('CV analysis request failed');
+    return jsonResponse(req, 500, { error: 'CV analysis failed' });
+  }
+});

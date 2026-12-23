@@ -1,0 +1,10 @@
+{
+  "name": "Siraty | سيرتي",
+  "short_name": "Siraty",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#065f46",
+  "description": "Siraty digital cards and profile dashboard",
+  "icons": []
+}
