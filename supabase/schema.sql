@@ -25,6 +25,9 @@ create table if not exists public.accounts (
   referred_by_code text,
   preferred_locale text not null default 'ar' check (preferred_locale in ('ar', 'en')),
   ai_parses_used integer not null default 0,
+  is_verified boolean not null default false,
+  email_verified_at timestamptz,
+  deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -33,6 +36,9 @@ create table if not exists public.accounts (
 alter table public.accounts add column if not exists role text not null default 'user';
 alter table public.accounts add column if not exists pro_lifetime boolean not null default false;
 alter table public.accounts add column if not exists referred_by_code text;
+alter table public.accounts add column if not exists is_verified boolean not null default false;
+alter table public.accounts add column if not exists email_verified_at timestamptz;
+alter table public.accounts add column if not exists deleted_at timestamptz;
 
 -- Helper: check if current authenticated user is an admin
 create or replace function public.is_admin()
@@ -989,11 +995,26 @@ as $$
   );
 $$;
 
+create or replace function public.is_current_user_email_verified()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select coalesce(
+    (select u.email_confirmed_at is not null
+     from auth.users u
+     where u.id = auth.uid()),
+    false
+  );
+$$;
+
 create or replace function public.protect_sensitive_page_fields()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, auth
+set search_path = public, auth, auth
 as $$
 declare
   v_account public.accounts%rowtype;
@@ -1024,16 +1045,15 @@ create trigger trg_protect_sensitive_page_fields
   before update on public.siraty_pages
   for each row execute function public.protect_sensitive_page_fields();
 
-create or replace function public.audit_sensitive_changes()
+create or replace function public.audit_page_sensitive_changes()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
 begin
-  if tg_table_name = 'siraty_pages'
-     and (new.is_banned is distinct from old.is_banned
-          or new.is_published is distinct from old.is_published) then
+  if new.is_banned is distinct from old.is_banned
+     or new.is_published is distinct from old.is_published then
     insert into public.security_audit_log (actor_id, action, target_type, target_id, metadata)
     values (
       auth.uid(),
@@ -1042,10 +1062,21 @@ begin
       new.id::text,
       jsonb_build_object('is_banned', new.is_banned, 'is_published', new.is_published)
     );
-  elsif tg_table_name = 'accounts'
-        and (new.role is distinct from old.role
-             or new.plan is distinct from old.plan
-             or new.email is distinct from old.email) then
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.audit_account_sensitive_changes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.role is distinct from old.role
+     or new.plan is distinct from old.plan
+     or new.email is distinct from old.email then
     insert into public.security_audit_log (actor_id, action, target_type, target_id, metadata)
     values (
       auth.uid(),
@@ -1062,12 +1093,12 @@ $$;
 drop trigger if exists trg_audit_page_changes on public.siraty_pages;
 create trigger trg_audit_page_changes
   after update on public.siraty_pages
-  for each row execute function public.audit_sensitive_changes();
+  for each row execute function public.audit_page_sensitive_changes();
 
 drop trigger if exists trg_audit_account_changes on public.accounts;
 create trigger trg_audit_account_changes
   after update on public.accounts
-  for each row execute function public.audit_sensitive_changes();
+  for each row execute function public.audit_account_sensitive_changes();
 
 create or replace function public.approve_upgrade_request(p_request_id uuid)
 returns jsonb
