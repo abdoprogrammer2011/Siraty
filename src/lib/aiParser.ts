@@ -434,7 +434,7 @@ export async function parseCvWithAI(options: {
   if (supabase && isSupabaseConfigured) {
     const body: Record<string, unknown> = { text, targetLocale, idempotencyKey: crypto.randomUUID() };
     if (file) {
-      if (file.size > 8 * 1024 * 1024) throw new Error('CV files must be 8 MB or smaller');
+      if (file.size > 5 * 1024 * 1024) throw new Error('CV files must be 5 MB or smaller');
       body.fileBase64 = await fileToBase64(file);
       const fileMimeTypes: Record<string, string> = {
         pdf: 'application/pdf',

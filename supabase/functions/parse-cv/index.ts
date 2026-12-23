@@ -127,9 +127,10 @@ Rules:
 - If the document includes conflicting facts, preserve the conflict rather than choosing or inventing a correction.
 `;
 
-const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 6 * 1024 * 1024;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_LENGTH = 30_000;
+const GEMINI_TIMEOUT_MS = 8_000;
 const ALLOWED_FILE_TYPES = new Set([
   'application/pdf',
   'text/plain',
@@ -285,11 +286,21 @@ function stripMarkdownFence(value: string): string {
   return (fence ? fence[1] : trimmed).trim();
 }
 
+function stageLog(stage: string, details: Record<string, unknown> = {}) {
+  console.log(`parse-cv stage=${stage}`, JSON.stringify(details));
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return errorResponse(req, 405, 'Method not allowed', 'Use POST.', 'request');
 
   try {
+    stageLog('handler_start', { method: req.method });
+    const requestStart = performance.now();
+    const contentLength = Number(req.headers.get('content-length') || 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+      return errorResponse(req, 413, 'Request is too large', `Keep request body below ${MAX_REQUEST_BYTES} bytes.`, 'request');
+    }
     const authHeader = req.headers.get('Authorization') || '';
     const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
     if (!tokenMatch) return errorResponse(req, 401, 'Authentication required', 'Missing bearer token.', 'auth');
@@ -314,10 +325,11 @@ serve(async (req) => {
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       if (code === 'PAYLOAD_TOO_LARGE') {
-        return errorResponse(req, 413, 'Request exceeds the 12 MB limit', 'Send a smaller request.', 'request');
+        return errorResponse(req, 413, 'Request is too large', 'Send a smaller request.', 'request');
       }
       return errorResponse(req, 400, 'A valid JSON request is required', code || 'Invalid request body.', 'request');
     }
+    stageLog('payload_parsed', { elapsed_ms: Math.round(performance.now() - requestStart), has_text: typeof body.text === 'string' && Boolean(body.text), has_file: typeof body.fileBase64 === 'string' && Boolean(body.fileBase64) });
 
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     const fileBase64 = typeof body.fileBase64 === 'string' ? body.fileBase64 : '';
@@ -336,7 +348,7 @@ serve(async (req) => {
         return errorResponse(req, 415, 'This file type is not supported', 'Use PDF, TXT, MD, JSON or CSV.', 'file');
       }
       if (fileBase64.length > 4 * Math.ceil(MAX_FILE_BYTES / 3)) {
-        return errorResponse(req, 413, 'Files must be 8 MB or smaller', 'The file is too large.', 'file');
+        return errorResponse(req, 413, 'Files must be 5 MB or smaller', 'The file is too large.', 'file');
       }
       if (!/^[A-Za-z0-9+/]*={0,2}$/.test(fileBase64)) {
         return errorResponse(req, 400, 'File data is invalid', 'Base64 encoding is invalid.', 'file');
@@ -348,7 +360,7 @@ serve(async (req) => {
         return errorResponse(req, 400, 'File data is invalid', 'Base64 decoding failed.', 'file');
       }
       if (decodedFile.length > MAX_FILE_BYTES) {
-        return errorResponse(req, 413, 'Files must be 8 MB or smaller', 'Decoded file is too large.', 'file');
+        return errorResponse(req, 413, 'Files must be 5 MB or smaller', 'Decoded file is too large.', 'file');
       }
       if (fileMimeType === 'application/pdf' && !decodedFile.startsWith('%PDF-')) {
         return errorResponse(req, 400, 'The uploaded file is not a valid PDF', 'PDF signature is missing.', 'file');
@@ -377,8 +389,9 @@ serve(async (req) => {
     if (fileBase64) parts.push({ inline_data: { mime_type: fileMimeType, data: fileBase64 } });
     if (text) parts.push({ text: `SOURCE CV / PORTFOLIO CONTENT:\n${text}` });
 
+    stageLog('provider_request_start', { timeout_ms: GEMINI_TIMEOUT_MS, has_file: Boolean(fileBase64), text_length: text.length });
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
+    const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
     let geminiRes: Response;
     try {
       geminiRes = await fetch(
@@ -395,23 +408,27 @@ serve(async (req) => {
       );
     } catch (error) {
       const timedOut = error instanceof DOMException && error.name === 'AbortError';
-      return errorResponse(req, 504, timedOut ? 'AI analysis timed out' : 'Could not reach AI analysis', String(error instanceof Error ? error.message : error), 'gemini_request');
+      stageLog('provider_request_error', { timed_out: timedOut, error: String(error instanceof Error ? error.message : error) });
+      return errorResponse(req, timedOut ? 504 : 503, timedOut ? 'AI analysis timed out' : 'Could not reach AI analysis', String(error instanceof Error ? error.message : error), 'gemini_request');
     } finally {
       clearTimeout(timeout);
     }
 
+    stageLog('provider_response', { status: geminiRes.status, ok: geminiRes.ok });
     if (!geminiRes.ok) {
       const upstreamBody = (await geminiRes.text()).slice(0, 4000);
       console.error('Gemini upstream error', geminiRes.status, upstreamBody);
-      return errorResponse(req, 502, 'AI analysis provider returned an error', `Upstream HTTP ${geminiRes.status}.`, 'gemini_upstream');
+      return errorResponse(req, 503, 'AI analysis provider returned an error', `Upstream HTTP ${geminiRes.status}: ${upstreamBody.slice(0, 500)}`, 'gemini_upstream');
     }
 
     let result: Record<string, unknown>;
     try {
       result = await geminiRes.json();
     } catch (error) {
-      return errorResponse(req, 502, 'AI provider returned invalid JSON', String(error instanceof Error ? error.message : error), 'gemini_response');
+      stageLog('json_parse', { success: false });
+      return errorResponse(req, 422, 'AI provider returned invalid JSON', String(error instanceof Error ? error.message : error), 'gemini_response');
     }
+    stageLog('json_parse', { success: true });
     const rawText = (result as any)?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (typeof rawText !== 'string') {
       return errorResponse(req, 422, 'AI output is missing', 'Gemini did not return text output.', 'gemini_parse');
@@ -431,6 +448,6 @@ serve(async (req) => {
     return jsonResponse(req, 200, { data: sanitizeParsedProfile(parsed as Record<string, unknown>) });
   } catch (error) {
     console.error('CV analysis handler failed', error);
-    return errorResponse(req, 500, 'CV analysis failed', 'An unexpected server error occurred.', 'handler');
+    return errorResponse(req, 500, 'CV analysis failed', String(error instanceof Error ? error.message : error), 'handler');
   }
 });

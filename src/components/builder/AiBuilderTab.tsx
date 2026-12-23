@@ -66,7 +66,7 @@ Projects:
 Siraty Bio & CV: Bilingual SaaS builder with QR code and WhatsApp card generation.
 ClinicFlow: Appointment booking platform with automated WhatsApp reminders.`;
 
-const MAX_CV_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_CV_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_CV_TEXT_LENGTH = 30_000;
 
 export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBeforeAi }) => {
@@ -90,8 +90,8 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
       setFile(null);
       setError(
         isAr
-          ? 'حجم الملف يجب ألا يتجاوز 8 ميجابايت.'
-          : 'The file must be 8 MB or smaller.'
+          ? 'حجم الملف يجب ألا يتجاوز 5 ميجابايت.'
+          : 'The file must be 5 MB or smaller.'
       );
       e.target.value = '';
       return;
