@@ -111,6 +111,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .select('id, email, full_name, role, is_verified, email_verified_at, plan, pro_lifetime, pro_expires_at, referred_by_code, preferred_locale, ai_parses_used, created_at')
       .eq('id', userId)
       .maybeSingle();
+    if (data?.plan === 'pro' && !data.pro_lifetime && data.pro_expires_at) {
+      const expires = new Date(data.pro_expires_at);
+      if (!Number.isNaN(expires.getTime()) && expires.getTime() < Date.now()) {
+        await supabase
+          .from('accounts')
+          .update({ plan: 'free', pro_expires_at: null })
+          .eq('id', userId);
+        data.plan = 'free';
+        data.pro_expires_at = null;
+      }
+    }
 
     if (data) {
       setUser({

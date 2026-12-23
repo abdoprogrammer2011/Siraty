@@ -150,6 +150,19 @@ export const DashboardPage: React.FC = () => {
   const ctr = totalViews > 0 ? Math.round((totalClicks / totalViews) * 100) : 0;
   const maxBar = Math.max(10, ...chart.map((d) => Math.max(d.views, d.clicks)));
 
+  const proSource = (() => {
+    if (user?.plan !== 'pro') return null;
+    if (user.pro_lifetime) {
+      return user.referred_by_code
+        ? { label: isAr ? 'Pro مدى الحياة · كود Referral' : 'Lifetime Pro · Referral', tone: 'bg-violet-50 text-violet-800 border-violet-200' }
+        : { label: isAr ? 'Pro مدى الحياة · إدارة المنصة' : 'Lifetime Pro · Platform admin', tone: 'bg-amber-50 text-amber-800 border-amber-200' };
+    }
+    return {
+      label: isAr ? 'اشتراك Pro نشط' : 'Active Pro subscription',
+      tone: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    };
+  })();
+
   return (
     <main className="studio-grid mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Header */}
@@ -196,10 +209,8 @@ export const DashboardPage: React.FC = () => {
           >
             <Crown className="h-4 w-4 text-emerald-800" aria-hidden="true" />
             <span>
-              {user?.plan === 'pro'
-                ? user.pro_lifetime
-                  ? isAr ? 'Pro مدى الحياة' : 'Lifetime Pro'
-                  : t.proPlanTag
+              {proSource
+                ? proSource.label
                 : t.upgradeProBtn}
             </span>
           </button>
@@ -284,6 +295,30 @@ export const DashboardPage: React.FC = () => {
           <p className="mt-2 font-bold text-slate-900">{upgradeRequests[0]?.status || (isAr ? 'لا يوجد طلب' : 'No request')}</p>
         </div>
       </section>
+
+      {proSource && (
+        <section className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${proSource.tone}`} aria-label={isAr ? 'حالة اشتراك Pro' : 'Pro subscription status'}>
+          <div className="flex items-center gap-2">
+            <Crown className="h-5 w-5" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-extrabold">{proSource.label}</p>
+              {user?.pro_expires_at && !user.pro_lifetime && (
+                <p className="mt-0.5 text-[11px] opacity-80" dir="ltr">
+                  {isAr ? 'ينتهي في' : 'Expires'}: {new Date(user.pro_expires_at).toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
+                </p>
+              )}
+              {user?.referred_by_code && (
+                <p className="mt-0.5 text-[11px] opacity-80" dir="ltr">
+                  Referral: {user.referred_by_code}
+                </p>
+              )}
+            </div>
+          </div>
+          <span className="rounded-full border border-current/20 bg-white/70 px-3 py-1 text-[11px] font-bold">
+            {isAr ? 'مفعّل' : 'Active'}
+          </span>
+        </section>
+      )}
 
       {/* KPI Row */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">

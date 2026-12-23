@@ -360,10 +360,21 @@ export const AdminPage: React.FC = () => {
                   </td>
                   <td className="px-4 py-3">
                     {acc.plan === 'pro' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
-                        <Crown className="h-3 w-3" />
-                        {acc.pro_lifetime ? (isAr ? 'Pro مدى الحياة' : 'Lifetime Pro') : 'Pro'}
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                          <Crown className="h-3 w-3" />
+                          {acc.pro_lifetime
+                            ? acc.referred_by_code
+                              ? (isAr ? 'Pro مدى الحياة · Referral' : 'Lifetime Pro · Referral')
+                              : (isAr ? 'Pro مدى الحياة · مشرف' : 'Lifetime Pro · Admin')
+                            : (isAr ? 'اشتراك Pro نشط' : 'Active Pro subscription')}
+                        </span>
+                        {acc.pro_expires_at && !acc.pro_lifetime && (
+                          <span dir="ltr" className="text-[10px] text-slate-500">
+                            {new Date(acc.pro_expires_at).toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
                         Free
