@@ -740,12 +740,10 @@ export const DashboardPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPayMethod('vodafone_cash')}
-                      className={`h-10 rounded-xl border text-xs font-bold ${
-                        payMethod === 'vodafone_cash' ? 'border-red-600 bg-red-50 text-red-800' : 'border-slate-200'
-                      }`}
+                      disabled
+                      className="h-10 rounded-xl border border-slate-200 bg-slate-100 text-xs font-bold text-slate-400"
                     >
-                      Vodafone Cash
+                      Vodafone Cash · {isAr ? 'قريبًا' : 'Coming soon'}
                     </button>
                   </div>
                 </div>
@@ -754,7 +752,9 @@ export const DashboardPage: React.FC = () => {
                   {payMethod === 'instapay' ? (
                     <p>
                       {isAr ? 'حوّل المبلغ إلى: ' : 'Send to: '}
-                      <strong dir="ltr" className="font-mono text-slate-900">siraty@instapay</strong>
+                      <strong dir="ltr" className="font-mono text-slate-900">01024389927</strong>
+                      <span className="mx-1">أو</span>
+                      <strong dir="ltr" className="font-mono text-slate-900">abdelrahman-ellathy@instapay</strong>
                     </p>
                   ) : (
                     <p>

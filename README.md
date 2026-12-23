@@ -89,7 +89,14 @@ npm run dev
 - The Wallet view exports a wallet preview payload and QR for the user's profile.
 - Print Studio renders dual-sided CR80 cards through Canvas at high resolution for PNG/PDF export. Field selections are stored per page draft in local browser storage.
 
+## Google sign-in setup
+
+Enable Google in Supabase Dashboard → Authentication → Providers, add the Google OAuth Client ID/secret, and add
+`https://siraty-five.vercel.app/auth` as an allowed redirect URL (plus the custom production domain once configured).
+Users who choose Google are returned to `/auth`, the callback is exchanged for a session, and the account row is created through the existing auth trigger.
+
 ## Google Wallet server setup
+
 
 Deploy `supabase/functions/google-wallet-pass` only after configuring a Google Wallet issuer/service account.
 Set Edge Function secrets with `supabase secrets set`, not `VITE_*` variables:

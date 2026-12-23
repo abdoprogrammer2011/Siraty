@@ -8,6 +8,7 @@ interface AuthContextValue {
   isDemoMode: boolean;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
+  signInWithGoogle: () => Promise<{ error?: string }>;
   signInDemo: (asAdmin?: boolean) => void;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error?: string }>;
@@ -286,6 +287,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return {};
   };
 
+  const signInWithGoogle = async () => {
+    if (!supabase || !isSupabaseConfigured) {
+      return { error: 'Google sign-in is unavailable in offline mode' };
+    }
+    const redirectTo = `${window.location.origin}/auth`;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    if (error) {
+      const isAr = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ar');
+      return { error: isAr ? 'تعذر تسجيل الدخول باستخدام Google' : 'Could not sign in with Google' };
+    }
+    return {};
+  };
+
   const signInDemo = (asAdmin = false) => {
     if (!import.meta.env.DEV || isSupabaseConfigured) {
       throw new Error('Demo authentication is only available without Supabase in development.');
@@ -359,6 +379,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isDemoMode: import.meta.env.DEV && !isSupabaseConfigured,
         signIn,
         signUp,
+        signInWithGoogle,
         signInDemo,
         signOut,
         resetPassword,

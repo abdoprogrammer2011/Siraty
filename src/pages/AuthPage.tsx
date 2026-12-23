@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabase';
 export const AuthPage: React.FC = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { signIn, signUp, signInDemo, resetPassword, isDemoMode } = useAuth();
+  const { signIn, signUp, signInWithGoogle, signInDemo, resetPassword, isDemoMode } = useAuth();
   const { t, locale } = useI18n();
   const isAr = locale === 'ar';
 
@@ -393,6 +393,30 @@ export const AuthPage: React.FC = () => {
             <span>{mode === 'signin' ? t.signInBtn : t.signUpBtn}</span>
           </button>
         </form>
+
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={async () => {
+            setError(null);
+            setInfo(null);
+            setSubmitting(true);
+            const result = await signInWithGoogle();
+            if (result.error) {
+              setError(result.error);
+              setSubmitting(false);
+            }
+          }}
+          className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <path fill="#4285F4" d="M21.35 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.24a4.48 4.48 0 0 1-1.94 2.94v3h3.14c1.84-1.69 2.91-4.18 2.91-7.77z"/>
+            <path fill="#34A853" d="M12 22c2.63 0 4.84-.87 6.44-2.35l-3.14-3c-.87.58-1.98.93-3.3.93-2.54 0-4.69-1.71-5.46-4.01H3.3v3.09A10 10 0 0 0 12 22z"/>
+            <path fill="#FBBC05" d="M6.54 13.57A6 6 0 0 1 6.22 12c0-.55.11-1.08.32-1.57V7.34H3.3A10 10 0 0 0 2 12c0 1.61.38 3.14 1.3 4.66l3.24-3.09z"/>
+            <path fill="#EA4335" d="M12 6.43c1.43 0 2.71.49 3.72 1.46l2.79-2.79A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.7 5.34l3.24 3.09C7.31 8.14 9.46 6.43 12 6.43z"/>
+          </svg>
+          <span>{mode === 'signup' ? (isAr ? 'إنشاء حساب بـ Google' : 'Sign up with Google') : (isAr ? 'تسجيل الدخول بـ Google' : 'Sign in with Google')}</span>
+        </button>
 
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-slate-200/80" />

@@ -395,7 +395,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               dir="ltr"
               value={page.instapay}
               onChange={(e) => onChange({ instapay: e.target.value })}
-              placeholder="yourname@instapay"
+              placeholder="abdelrahman-ellathy@instapay"
               className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-mono"
             />
           </div>
@@ -407,10 +407,10 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               id="vf-cash"
               type="text"
               dir="ltr"
-              value={page.vodafone_cash}
-              onChange={(e) => onChange({ vodafone_cash: e.target.value })}
-              placeholder="01001234567"
-              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-mono"
+              value=""
+              disabled
+              placeholder={isAr ? 'قريبًا' : 'Coming soon'}
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-mono text-slate-400"
             />
           </div>
         </div>
