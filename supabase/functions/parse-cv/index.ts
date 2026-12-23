@@ -4,7 +4,6 @@
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { z } from 'npm:zod@3.23.8';
 
 const allowedOrigins = new Set(
   (Deno.env.get('ALLOWED_APP_ORIGINS') || '')
@@ -223,39 +222,6 @@ function isValidParsedProfile(value: unknown): value is Record<string, unknown> 
   return true;
 }
 
-const strictParsedProfileSchema = z.object({
-  display_name: z.string().max(120).optional(),
-  headline: z.string().max(300).optional(),
-  bio: z.string().max(3000).optional(),
-  location: z.string().max(300).optional(),
-  availability: z.string().max(300).optional(),
-  email: z.string().max(254).optional(),
-  phone: z.string().max(50).optional(),
-  whatsapp: z.string().max(50).optional(),
-  website: z.string().max(1000).optional(),
-  links: z.array(z.object({
-    platform: z.string().max(40),
-    label: z.string().max(120),
-    url: z.string().max(1000),
-  })).max(100).optional(),
-  experiences: z.array(z.object({
-    role: z.string(), company: z.string(), period: z.string(), description: z.string(),
-  })).max(100).optional(),
-  education: z.array(z.object({
-    degree: z.string(), school: z.string(), period: z.string(),
-  })).max(100).optional(),
-  skills: z.array(z.string().max(100)).max(100).optional(),
-  languages: z.array(z.object({
-    name: z.string(), level: z.string(),
-  })).max(100).optional(),
-  projects: z.array(z.object({
-    title: z.string(), description: z.string(), url: z.string(), tags: z.array(z.string()),
-  })).max(100).optional(),
-  certifications: z.array(z.object({
-    title: z.string(), issuer: z.string(), year: z.string(),
-  })).max(100).optional(),
-}).strict();
-
 function sanitizeParsedProfile(value: Record<string, unknown>): Record<string, unknown> {
   const output: Record<string, unknown> = {};
   for (const field of STRING_FIELDS) {
@@ -309,36 +275,48 @@ function sanitizeParsedProfile(value: Record<string, unknown>): Record<string, u
   return output;
 }
 
+function errorResponse(req: Request, status: number, error: string, details: string, stage: string): Response {
+  return jsonResponse(req, status, { error, details, stage });
+}
+
+function stripMarkdownFence(value: string): string {
+  const trimmed = value.trim();
+  const fence = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return (fence ? fence[1] : trimmed).trim();
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
-  if (req.method !== 'POST') return jsonResponse(req, 405, { error: 'Method not allowed' });
-
-  const authHeader = req.headers.get('Authorization') || '';
-  const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!tokenMatch) return jsonResponse(req, 401, { error: 'Authentication required' });
-
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-  if (!supabaseUrl || !serviceKey) {
-    return jsonResponse(req, 503, { error: 'The analysis service is not configured' });
-  }
+  if (req.method !== 'POST') return errorResponse(req, 405, 'Method not allowed', 'Use POST.', 'request');
 
   try {
+    const authHeader = req.headers.get('Authorization') || '';
+    const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!tokenMatch) return errorResponse(req, 401, 'Authentication required', 'Missing bearer token.', 'auth');
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!supabaseUrl || !serviceKey) {
+      return errorResponse(req, 503, 'Analysis service is not configured', 'Server configuration is incomplete.', 'config');
+    }
+
     const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: userData, error: authError } = await supabaseAdmin.auth.getUser(tokenMatch[1]);
-    if (authError || !userData.user) return jsonResponse(req, 401, { error: 'Invalid or expired session' });
+    if (authError || !userData.user) {
+      return errorResponse(req, 401, 'Invalid or expired session', authError?.message || 'Session is unavailable.', 'auth');
+    }
 
     let body: Record<string, unknown>;
     try {
       body = await readJsonBody(req);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      const status = code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
-      return jsonResponse(req, status, {
-        error: status === 413 ? 'Request exceeds the 12 MB limit' : 'A valid JSON request is required',
-      });
+      if (code === 'PAYLOAD_TOO_LARGE') {
+        return errorResponse(req, 413, 'Request exceeds the 12 MB limit', 'Send a smaller request.', 'request');
+      }
+      return errorResponse(req, 400, 'A valid JSON request is required', code || 'Invalid request body.', 'request');
     }
 
     const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -347,35 +325,33 @@ serve(async (req) => {
     const targetLocale = body.targetLocale === 'en' ? 'en' : 'ar';
     const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : '';
     if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) {
-      return jsonResponse(req, 400, { error: 'A valid request key is required' });
+      return errorResponse(req, 400, 'A valid request key is required', 'Idempotency key is missing or invalid.', 'request');
     }
-
-    if (!text && !fileBase64) return jsonResponse(req, 400, { error: 'Provide CV text or a file' });
+    if (!text && !fileBase64) return errorResponse(req, 400, 'Provide CV text or a file', 'No source content was provided.', 'request');
     if (text.length > MAX_TEXT_LENGTH) {
-      return jsonResponse(req, 413, { error: 'CV text exceeds the 30,000 character limit' });
+      return errorResponse(req, 413, 'CV text exceeds the 30,000 character limit', 'Shorten the CV text.', 'request');
     }
     if (fileBase64) {
       if (!ALLOWED_FILE_TYPES.has(fileMimeType)) {
-        return jsonResponse(req, 415, { error: 'This file type is not supported' });
+        return errorResponse(req, 415, 'This file type is not supported', 'Use PDF, TXT, MD, JSON or CSV.', 'file');
       }
       if (fileBase64.length > 4 * Math.ceil(MAX_FILE_BYTES / 3)) {
-        return jsonResponse(req, 413, { error: 'Files must be 8 MB or smaller' });
+        return errorResponse(req, 413, 'Files must be 8 MB or smaller', 'The file is too large.', 'file');
       }
       if (!/^[A-Za-z0-9+/]*={0,2}$/.test(fileBase64)) {
-        return jsonResponse(req, 400, { error: 'File data is invalid' });
+        return errorResponse(req, 400, 'File data is invalid', 'Base64 encoding is invalid.', 'file');
       }
-
       let decodedFile: string;
       try {
         decodedFile = atob(fileBase64);
       } catch {
-        return jsonResponse(req, 400, { error: 'File data is invalid' });
+        return errorResponse(req, 400, 'File data is invalid', 'Base64 decoding failed.', 'file');
       }
       if (decodedFile.length > MAX_FILE_BYTES) {
-        return jsonResponse(req, 413, { error: 'Files must be 8 MB or smaller' });
+        return errorResponse(req, 413, 'Files must be 8 MB or smaller', 'Decoded file is too large.', 'file');
       }
       if (fileMimeType === 'application/pdf' && !decodedFile.startsWith('%PDF-')) {
-        return jsonResponse(req, 400, { error: 'The uploaded file is not a valid PDF' });
+        return errorResponse(req, 400, 'The uploaded file is not a valid PDF', 'PDF signature is missing.', 'file');
       }
     }
 
@@ -383,70 +359,78 @@ serve(async (req) => {
       p_user_id: userData.user.id,
       p_idempotency_key: idempotencyKey,
     });
-    if (quotaError) return jsonResponse(req, 503, { error: 'Could not verify AI usage limits' });
+    if (quotaError) return errorResponse(req, 503, 'Could not verify AI usage limits', quotaError.message, 'quota');
     if (!quota?.ok) {
-      if (quota?.code === 'FREE_QUOTA_EXCEEDED') {
-        return jsonResponse(req, 429, { error: 'The free AI parsing allowance has been used' });
-      }
-      if (quota?.code === 'RATE_LIMITED') {
-        return jsonResponse(req, 429, { error: 'Too many requests. Please try again shortly' });
-      }
-      if (quota?.code === 'COOLDOWN') {
-        return jsonResponse(req, 429, { error: 'Please wait a few seconds before trying again' });
-      }
-      if (quota?.code === 'DUPLICATE_REQUEST') {
-        return jsonResponse(req, 409, { error: 'This request has already been processed' });
-      }
-      return jsonResponse(req, 403, { error: 'The account could not use the analysis service' });
+      if (quota?.code === 'FREE_QUOTA_EXCEEDED') return errorResponse(req, 429, 'The free AI parsing allowance has been used', 'Quota exhausted.', 'quota');
+      if (quota?.code === 'RATE_LIMITED') return errorResponse(req, 429, 'Too many requests. Please try again shortly', 'Rate limit reached.', 'quota');
+      if (quota?.code === 'COOLDOWN') return errorResponse(req, 429, 'Please wait a few seconds before trying again', 'Cooldown active.', 'quota');
+      if (quota?.code === 'DUPLICATE_REQUEST') return errorResponse(req, 409, 'This request has already been processed', 'Duplicate idempotency key.', 'quota');
+      return errorResponse(req, 403, 'The account could not use the analysis service', String(quota?.code || 'Unknown quota result'), 'quota');
     }
 
     const geminiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!geminiKey) return jsonResponse(req, 503, { error: 'The analysis service is not configured' });
+    if (!geminiKey) return errorResponse(req, 503, 'The analysis service is not configured', 'GEMINI_API_KEY is missing.', 'config');
 
     const parts: Array<Record<string, unknown>> = [
-      {
-        text: `${SYSTEM_PROMPT}\nTarget language preference: ${targetLocale === 'ar' ? 'Arabic (keep English technical terms where natural)' : 'English'}.`,
-      },
+      { text: `${SYSTEM_PROMPT}\nTarget language preference: ${targetLocale === 'ar' ? 'Arabic (keep English technical terms where natural)' : 'English'}.` },
     ];
-
-    if (fileBase64) {
-      parts.push({ inline_data: { mime_type: fileMimeType, data: fileBase64 } });
-    }
+    if (fileBase64) parts.push({ inline_data: { mime_type: fileMimeType, data: fileBase64 } });
     if (text) parts.push({ text: `SOURCE CV / PORTFOLIO CONTENT:\n${text}` });
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-        }),
-        signal: AbortSignal.timeout(30_000),
-      }
-    );
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    let geminiRes: Response;
+    try {
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+          }),
+          signal: controller.signal,
+        }
+      );
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === 'AbortError';
+      return errorResponse(req, 504, timedOut ? 'AI analysis timed out' : 'Could not reach AI analysis', String(error instanceof Error ? error.message : error), 'gemini_request');
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (!geminiRes.ok) {
-      console.error('CV analysis provider returned a non-success status');
-      return jsonResponse(req, 502, { error: 'CV analysis is temporarily unavailable' });
+      const upstreamBody = (await geminiRes.text()).slice(0, 4000);
+      console.error('Gemini upstream error', geminiRes.status, upstreamBody);
+      return errorResponse(req, 502, 'AI analysis provider returned an error', `Upstream HTTP ${geminiRes.status}.`, 'gemini_upstream');
     }
 
+    let result: Record<string, unknown>;
     try {
-      const result = await geminiRes.json();
-      const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (typeof rawText !== 'string') throw new Error('Missing model output');
-      const parsed = JSON.parse(rawText);
-      const validated = strictParsedProfileSchema.safeParse(parsed);
-      if (!validated.success || !isValidParsedProfile(validated.data)) {
-        throw new Error('Invalid model output');
-      }
-      return jsonResponse(req, 200, { data: sanitizeParsedProfile(validated.data) });
-    } catch {
-      return jsonResponse(req, 502, { error: 'CV analysis returned an invalid response' });
+      result = await geminiRes.json();
+    } catch (error) {
+      return errorResponse(req, 502, 'AI provider returned invalid JSON', String(error instanceof Error ? error.message : error), 'gemini_response');
     }
-  } catch {
-    console.error('CV analysis request failed');
-    return jsonResponse(req, 500, { error: 'CV analysis failed' });
+    const rawText = (result as any)?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (typeof rawText !== 'string') {
+      return errorResponse(req, 422, 'AI output is missing', 'Gemini did not return text output.', 'gemini_parse');
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stripMarkdownFence(rawText));
+    } catch (error) {
+      console.error('Gemini output parse failed', rawText.slice(0, 4000));
+      return errorResponse(req, 422, 'AI output could not be parsed', 'The provider output was not valid JSON after fence removal.', 'gemini_parse');
+    }
+    if (!isValidParsedProfile(parsed)) {
+      console.error('Gemini output schema failed', JSON.stringify(parsed).slice(0, 4000));
+      return errorResponse(req, 422, 'AI output did not match the required format', 'The provider output failed schema validation.', 'gemini_schema');
+    }
+    return jsonResponse(req, 200, { data: sanitizeParsedProfile(parsed as Record<string, unknown>) });
+  } catch (error) {
+    console.error('CV analysis handler failed', error);
+    return errorResponse(req, 500, 'CV analysis failed', 'An unexpected server error occurred.', 'handler');
   }
 });
