@@ -169,18 +169,25 @@ export async function updateOwnerLeadStatus(
   );
 }
 
-export async function getPageById(pageId: string): Promise<SiratyPage | null> {
+export async function getPageById(pageId: string, ownerUserId?: string): Promise<SiratyPage | null> {
   if (supabase && isSupabaseConfigured) {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session?.user) {
+      throw new Error('AUTH_REQUIRED');
+    }
+    const activeUserId = ownerUserId || sessionData.session.user.id;
     const { data, error } = await supabase
       .from('siraty_pages')
       .select('*')
       .eq('id', pageId)
+      .eq('user_id', activeUserId)
       .maybeSingle();
     if (error) throw error;
     return (data as SiratyPage) ?? null;
   }
 
-  const local = ensureLocalPagesSeeded().find((p) => p.id === pageId);
+  if (!ownerUserId) throw new Error('AUTH_REQUIRED');
+  const local = ensureLocalPagesSeeded().find((p) => p.id === pageId && p.user_id === ownerUserId);
   if (local) return local;
   return SAMPLE_PROFILES.find((p) => p.id === pageId) ?? null;
 }

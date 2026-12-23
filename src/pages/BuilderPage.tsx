@@ -68,7 +68,7 @@ export const BuilderPage: React.FC = () => {
       const raw = localStorage.getItem(draftKey(id));
       if (!raw) return null;
       const draft = JSON.parse(raw) as SiratyPage;
-      return draft.id === id ? draft : null;
+      return draft.id === id && draft.user_id === user?.id ? draft : null;
     } catch {
       return null;
     }
@@ -148,7 +148,7 @@ export const BuilderPage: React.FC = () => {
     if (!raw) return;
     try {
       const snapshot = JSON.parse(raw) as { page?: SiratyPage };
-      if (snapshot.page) setPage(snapshot.page);
+      if (snapshot.page && snapshot.page.user_id === user?.id) setPage(snapshot.page);
     } catch {
       setSaveError('Could not restore the previous snapshot');
     }
@@ -161,9 +161,13 @@ export const BuilderPage: React.FC = () => {
       setLoading(true);
       try {
         if (pageId) {
-          const found = await getPageById(pageId);
+          const found = await getPageById(pageId, user.id);
           if (active && found) {
             setPage(readDraft(found.id) || found);
+            return;
+          }
+          if (active) {
+            navigate('/dashboard', { replace: true });
             return;
           }
         }
@@ -178,6 +182,8 @@ export const BuilderPage: React.FC = () => {
             navigate(`/builder/${created.id}`, { replace: true });
           }
         }
+      } catch {
+        if (active) navigate('/dashboard', { replace: true });
       } finally {
         if (active) setLoading(false);
       }

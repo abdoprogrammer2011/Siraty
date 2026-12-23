@@ -533,13 +533,28 @@ create policy "Users insert own pages"
 drop policy if exists "Users update own pages" on public.siraty_pages;
 create policy "Users update own pages"
   on public.siraty_pages for update
-  using (auth.uid() = user_id or public.is_admin())
-  with check (auth.uid() = user_id or public.is_admin());
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 drop policy if exists "Users delete own pages" on public.siraty_pages;
 create policy "Users delete own pages"
   on public.siraty_pages for delete
-  using (auth.uid() = user_id or public.is_admin());
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Admins update pages" on public.siraty_pages;
+create policy "Admins update pages"
+  on public.siraty_pages for update
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "Admins delete pages" on public.siraty_pages;
+create policy "Admins delete pages"
+  on public.siraty_pages for delete
+  to authenticated
+  using (public.is_admin());
 
 -- referral_codes (Admin full control; users redeem strictly via RPC)
 drop policy if exists "Admins manage referral codes" on public.referral_codes;
