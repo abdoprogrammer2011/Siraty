@@ -4,6 +4,7 @@ import { Locale, PageMode, SiratyPage } from '../../types/siraty';
 import { useI18n } from '../../lib/i18n';
 import { uploadAvatarImage } from '../../lib/supabase';
 import { checkUsernameAvailable } from '../../lib/dataService';
+import { getPublicSiteUrl } from '../../lib/supabase';
 
 interface InfoTabProps {
   page: SiratyPage;
@@ -17,6 +18,9 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'ok' | 'taken' | 'error'>('idle');
+  const publicHost = (() => {
+    try { return new URL(getPublicSiteUrl()).host; } catch { return 'siraty.app'; }
+  })();
   const updateTranslation = (language: Locale, field: 'display_name' | 'headline' | 'bio' | 'location' | 'availability' | 'whatsappCta', value: string) => {
     onChange({
       translations: {
@@ -123,7 +127,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
         </label>
         <div dir="ltr" className="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-200">
           <span className="bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-500 border-r border-slate-200">
-            siraty.app/
+            {publicHost}/
           </span>
           <input
             id="page-username"

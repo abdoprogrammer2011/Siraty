@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, FileUp, Loader2, Sparkles, Wand2 } from 'luc
 import { PageMode, SiratyPage } from '../../types/siraty';
 import { useI18n } from '../../lib/i18n';
 import { parseCvWithAI, readFileTextIfPlain } from '../../lib/aiParser';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface AiBuilderTabProps {
   page: SiratyPage;
@@ -71,6 +72,8 @@ const MAX_CV_TEXT_LENGTH = 30_000;
 export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBeforeAi }) => {
   const { locale } = useI18n();
   const isAr = locale === 'ar';
+  const { user } = useAuth();
+  const freeTrialUsed = user?.plan !== 'pro' && (user?.ai_parses_used ?? 0) >= 1;
 
   const [cvText, setCvText] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -99,6 +102,10 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
   };
 
   const handleGenerate = async () => {
+    if (freeTrialUsed) {
+      setError(isAr ? 'تم استخدام تجربة الـ CV المجانية. ترقية الحساب تتيح المزيد.' : 'Your free CV trial has been used. Upgrade for more AI analyses.');
+      return;
+    }
     onBeforeAi?.();
     setError(null);
     setResultMsg(null);
@@ -180,6 +187,13 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
             </p>
           </div>
         </div>
+        <p className="mt-3 rounded-lg border border-emerald-200 bg-white/70 px-3 py-2 text-[11px] font-semibold text-emerald-900">
+          {user?.plan === 'pro'
+            ? (isAr ? 'اشتراكك يشمل التحليل بالذكاء الاصطناعي.' : 'Your subscription includes AI analysis.')
+            : freeTrialUsed
+              ? (isAr ? 'تم استخدام تجربة الـ CV المجانية.' : 'Your free CV trial has been used.')
+              : (isAr ? 'لديك تجربة واحدة مجانية لتحليل CV بالذكاء الاصطناعي.' : 'You have one free AI CV analysis trial.')}
+        </p>
       </div>
 
       {/* Desired Page Mode */}
@@ -274,7 +288,7 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
       <button
         type="button"
         onClick={handleGenerate}
-        disabled={parsing}
+        disabled={parsing || freeTrialUsed}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-extrabold text-white shadow-md hover:bg-emerald-700 disabled:opacity-60 transition-colors"
       >
         {parsing ? (

@@ -68,6 +68,7 @@ where u.id = a.id
 create or replace function public.protect_sensitive_page_fields()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 declare
@@ -80,7 +81,7 @@ begin
   end if;
   if new.is_published
      and not coalesce(old.is_published, false)
-     and coalesce((select u.email_confirmed_at is not null from auth.users u where u.id = auth.uid()), false) <> true then
+     and not public.is_current_user_email_verified() then
     raise exception 'EMAIL_VERIFICATION_REQUIRED';
   end if;
   new.views_count = old.views_count;

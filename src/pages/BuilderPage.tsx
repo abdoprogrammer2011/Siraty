@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { SiratyPage } from '../types/siraty';
 import { supabase } from '../lib/supabase';
+import { getPublicSiteUrl } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../lib/i18n';
 import { createNewPage, getPageById, listUserPages, savePage } from '../lib/dataService';
@@ -36,6 +37,9 @@ export const BuilderPage: React.FC = () => {
   const { user } = useAuth();
   const { t, locale, isRTL } = useI18n();
   const isAr = locale === 'ar';
+  const publicHost = (() => {
+    try { return new URL(getPublicSiteUrl()).host; } catch { return 'siraty.app'; }
+  })();
   const navigate = useNavigate();
   const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
@@ -243,7 +247,7 @@ export const BuilderPage: React.FC = () => {
               <span className="hidden sm:inline">{t.builderBack}</span>
             </Link>
             <p dir="ltr" className="min-w-0 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-mono text-slate-700">
-              siraty.app/{page.username}
+              {publicHost}/{page.username}
             </p>
           </div>
 
@@ -391,7 +395,7 @@ export const BuilderPage: React.FC = () => {
                 <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
                 <span className="ms-3 flex-1 truncate rounded-md bg-white px-3 py-1 text-[11px] font-mono text-slate-600 border border-slate-200">
-                  siraty.app/{page.username}
+                  {publicHost}/{page.username}
                 </span>
               </div>
               <div className="max-h-[650px] overflow-y-auto">
