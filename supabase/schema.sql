@@ -665,59 +665,6 @@ create index if not exists idx_ai_parse_events_user_created
 
 alter table public.ai_parse_events enable row level security;
 
-create or replace function public.consume_ai_parse(p_user_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_account public.accounts%rowtype;
-  v_is_pro boolean;
-begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'Service role required';
-  end if;
-
-  select * into v_account
-  from public.accounts
-  where id = p_user_id
-  for update;
-
-  if not found then
-    return jsonb_build_object('ok', false, 'code', 'ACCOUNT_NOT_FOUND');
-  end if;
-
-  delete from public.ai_parse_events
-  where user_id = p_user_id and created_at < now() - interval '1 hour';
-
-  if (select count(*) from public.ai_parse_events
-      where user_id = p_user_id and created_at > now() - interval '1 minute') >= 5
-    or (select count(*) from public.ai_parse_events
-        where user_id = p_user_id and created_at > now() - interval '1 hour') >= 60 then
-    return jsonb_build_object('ok', false, 'code', 'RATE_LIMITED');
-  end if;
-
-  v_is_pro := v_account.plan = 'pro'
-    and (v_account.pro_lifetime or v_account.pro_expires_at is null or v_account.pro_expires_at > now());
-
-  if not v_is_pro and v_account.ai_parses_used >= 1 then
-    return jsonb_build_object('ok', false, 'code', 'FREE_QUOTA_EXCEEDED');
-  end if;
-
-  update public.accounts
-  set ai_parses_used = ai_parses_used + 1
-  where id = p_user_id;
-
-  insert into public.ai_parse_events (user_id) values (p_user_id);
-
-  return jsonb_build_object('ok', true);
-end;
-$$;
-
-revoke all on function public.consume_ai_parse(uuid) from public, anon, authenticated;
-grant execute on function public.consume_ai_parse(uuid) to service_role;
-
 create table if not exists public.ai_parse_requests (
   user_id uuid not null references public.accounts (id) on delete cascade,
   idempotency_key text not null,
@@ -735,8 +682,8 @@ create table if not exists public.wallet_pass_requests (
 create index if not exists idx_wallet_pass_requests_cooldown on public.wallet_pass_requests(user_id, created_at desc);
 alter table public.wallet_pass_requests enable row level security;
 
-drop function if exists public.consume_ai_parse(uuid);
 drop function if exists public.consume_ai_parse(uuid, text);
+drop function if exists public.consume_ai_parse(uuid);
 create function public.consume_ai_parse(p_user_id uuid, p_idempotency_key text)
 returns jsonb
 language plpgsql
