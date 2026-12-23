@@ -74,6 +74,40 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+create or replace function public.sync_account_email_verification()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.accounts
+  set is_verified = (new.email_confirmed_at is not null),
+      email_verified_at = new.email_confirmed_at,
+      updated_at = now()
+  where id = new.id;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_email_verified on auth.users;
+create trigger on_auth_user_email_verified
+  after update of email_confirmed_at on auth.users
+  for each row
+  when (old.email_confirmed_at is distinct from new.email_confirmed_at)
+  execute function public.sync_account_email_verification();
+
+update public.accounts a
+set is_verified = (u.email_confirmed_at is not null),
+    email_verified_at = u.email_confirmed_at,
+    updated_at = now()
+from auth.users u
+where u.id = a.id
+  and (
+    a.is_verified is distinct from (u.email_confirmed_at is not null)
+    or a.email_verified_at is distinct from u.email_confirmed_at
+  );
+
 -- ------------------------------------------------------------
 -- 2. Siraty Pages (Bio Link / CV / Portfolio / Hybrid)
 -- ------------------------------------------------------------
@@ -954,7 +988,9 @@ begin
   if new.hide_watermark and coalesce(v_account.plan, 'free') <> 'pro' then
     raise exception 'WATERMARK_ENTITLEMENT_REQUIRED';
   end if;
-  if new.is_published and coalesce(v_account.is_verified, false) <> true then
+  if new.is_published
+     and not coalesce(old.is_published, false)
+     and coalesce((select u.email_confirmed_at is not null from auth.users u where u.id = auth.uid()), false) <> true then
     raise exception 'EMAIL_VERIFICATION_REQUIRED';
   end if;
   new.views_count = old.views_count;
