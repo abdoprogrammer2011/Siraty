@@ -4,7 +4,6 @@ import { Download, Smartphone, X } from 'lucide-react';
 import { SiratyPage } from '../types/siraty';
 import { buildProfileUrl } from '../lib/supabase';
 import { createGoogleWalletSaveLink } from '../lib/googleWallet';
-import { downloadPkpass, requestAppleWalletPass } from '../lib/appleWallet';
 import { downloadVCard } from '../lib/cardGenerator';
 
 interface WalletPassModalProps {
@@ -54,19 +53,6 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
       setWalletLoading(false);
     }
   };
-  const addToAppleWallet = async () => {
-    setWalletLoading(true);
-    setWalletError('');
-    try {
-      const result = await requestAppleWalletPass(page.id, buildProfileUrl(page.username));
-      downloadPkpass(result.pkpassBase64, result.fileName);
-      onTrackEvent?.('wallet_apple', { provider: 'apple' });
-    } catch (error) {
-      setWalletError(error instanceof Error ? error.message : (isAr ? 'بطاقة Apple Wallet غير متاحة حاليًا.' : 'Apple Wallet pass is unavailable.'));
-    } finally {
-      setWalletLoading(false);
-    }
-  };
   const showProfileQr = async () => {
     setSaveQr(await QRCode.toDataURL(buildProfileUrl(page.username), { width: 360, margin: 2 }));
     onTrackEvent?.('qr');
@@ -100,7 +86,7 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
             <span className="block">Google Wallet</span><span className="block text-[10px] font-medium">{isAr ? 'فتح بطاقة Google' : 'Open Google pass'}</span>
           </button>
           <button type="button" onClick={() => { setProvider('apple'); setWalletError(''); setSaveQr(''); }} aria-pressed={provider === 'apple'} className={`min-h-12 rounded-xl border text-sm font-bold ${provider === 'apple' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700'}`}>
-            <span className="block">Apple Wallet</span><span className="block text-[10px] font-medium">{isAr ? 'تنزيل بطاقة Apple' : 'Download Apple pass'}</span>
+            <span className="block">Apple Wallet</span><span className="block text-[10px] font-medium">{isAr ? 'قريبًا' : 'Coming soon'}</span>
           </button>
         </div>
         <button type="button" onClick={() => void downloadPayload()} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-bold text-white">
@@ -111,14 +97,14 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
             {walletLoading ? (isAr ? 'جارٍ التجهيز...' : 'Preparing...') : (isAr ? 'إضافة إلى Google Wallet' : 'Add to Google Wallet')}
           </button>
         ) : (
-          <button type="button" onClick={() => void addToAppleWallet()} disabled={walletLoading} className="mt-2 min-h-11 w-full rounded-xl bg-slate-900 text-sm font-bold text-white disabled:opacity-60">
-            {walletLoading ? (isAr ? 'جارٍ التجهيز...' : 'Preparing...') : (isAr ? 'تنزيل لـ Apple Wallet' : 'Download for Apple Wallet')}
+          <button type="button" disabled className="mt-2 min-h-11 w-full rounded-xl bg-slate-200 text-sm font-bold text-slate-500">
+            {isAr ? 'Apple Wallet — قريبًا' : 'Apple Wallet — Coming soon'}
           </button>
         )}
         <p className="mt-3 text-xs leading-5 text-slate-500">
           {provider === 'google'
             ? (isAr ? 'أضف كارتك الرقمي للوصول السريع.' : 'Add your digital card for quick access.')
-            : (isAr ? 'احفظ كارتك الرقمي للوصول السريع.' : 'Save your digital card for quick access.')}
+            : (isAr ? 'دعم Apple Wallet سيكون متاحًا قريبًا.' : 'Apple Wallet support is coming soon.')}
         </p>
         {walletError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700">{walletError}</p>}
         {saveQr && (
