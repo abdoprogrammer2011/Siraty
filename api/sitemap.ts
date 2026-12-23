@@ -11,18 +11,23 @@ interface VercelResponse {
 declare const process: { env: Record<string, string | undefined> };
 
 export default async function handler(request: VercelRequest, response: VercelResponse): Promise<void> {
+  const emptySitemap = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>';
+  response.setHeader('Content-Type', 'application/xml; charset=utf-8');
+
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.statusCode = 405;
     response.setHeader('Allow', 'GET, HEAD');
-    response.end();
+    response.setHeader('Cache-Control', 'no-store');
+    response.end(request.method === 'HEAD' ? undefined : emptySitemap);
     return;
   }
 
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !anonKey) {
-    response.statusCode = 503;
-    response.end();
+    response.statusCode = 200;
+    response.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
+    response.end(request.method === 'HEAD' ? undefined : emptySitemap);
     return;
   }
 
@@ -31,6 +36,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
   endpoint.searchParams.set('is_published', 'eq.true');
   endpoint.searchParams.set('is_banned', 'eq.false');
   endpoint.searchParams.set('noindex', 'eq.false');
+  endpoint.searchParams.set('maintenance', 'eq.false');
   endpoint.searchParams.set('order', 'updated_at.desc');
   endpoint.searchParams.set('limit', '5000');
 
@@ -59,8 +65,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
     response.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
     response.end(request.method === 'HEAD' ? undefined : xml);
   } catch {
-    response.statusCode = 502;
-    response.setHeader('Cache-Control', 'no-store');
-    response.end(request.method === 'HEAD' ? undefined : '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    response.statusCode = 200;
+    response.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
+    response.end(request.method === 'HEAD' ? undefined : emptySitemap);
   }
 }
