@@ -347,7 +347,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
     <main
       dir={isAr ? 'rtl' : 'ltr'}
       lang={displayLocale}
-      className={`public-profile-root ${fontClass} min-h-screen overflow-hidden px-3 pb-24 pt-5 sm:px-6 sm:py-8 lg:pb-12`}
+      className={`public-profile-root ${fontClass} min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden px-3 pb-24 pt-4 sm:px-6 sm:py-8 lg:pb-12`}
       style={{ background: page.design_config?.custom_bg || theme.pageBg }}
     >
       {page.design_config?.bg_pattern && page.design_config.bg_pattern !== 'none' && (
@@ -371,7 +371,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         />
       )}
 
-      <div className="public-profile-screen relative mx-auto grid w-full max-w-[1200px] items-start gap-5 md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-6">
+      <div className="public-profile-screen relative mx-auto grid w-full min-w-0 max-w-[1200px] items-start gap-4 px-0 md:grid-cols-[280px_minmax(0,1fr)] md:gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-6">
         <aside className="min-w-0 lg:sticky lg:top-6">
           <section className="overflow-hidden rounded-3xl border shadow-xl" style={cardStyle}>
             <div
@@ -387,8 +387,8 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               )}
             </div>
 
-            <div className="px-5 pb-5">
-              <div className="-mt-12 flex items-end justify-between gap-3">
+            <div className="min-w-0 px-4 pb-5 sm:px-5">
+              <div className="-mt-12 flex min-w-0 items-end justify-between gap-2 sm:gap-3">
                 <div
                   className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-3xl border-4 text-2xl font-semibold shadow-lg"
                   style={{ background: theme.chipBg, borderColor: theme.cardBg, color: accent }}
@@ -439,13 +439,13 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
               <div className="mt-4">
                 <div className="flex items-start gap-2">
-                  <h1 className="min-w-0 text-2xl font-semibold leading-snug">{displayName}</h1>
+                  <h1 className="min-w-0 break-words text-xl font-semibold leading-snug sm:text-2xl">{displayName}</h1>
                   {page.design_config?.show_verified_badge !== false && (
                     <BadgeCheck className="mt-1 h-5 w-5 shrink-0" style={{ color: accent }} aria-label="Verified" />
                   )}
                 </div>
                 {headline && (
-                  <p className="mt-1 text-sm font-medium leading-relaxed" style={{ color: accent }}>
+                  <p className="mt-1 max-w-full break-words text-sm font-medium leading-6" style={{ color: accent }}>
                     {headline}
                   </p>
                 )}
@@ -467,7 +467,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   )}
                 </div>
                 {bio && (
-                  <p className="mt-4 text-sm leading-7" style={{ color: theme.textSecondary }}>
+                  <p className="mt-4 break-words text-sm leading-6 sm:leading-7" style={{ color: theme.textSecondary }}>
                     {bio}
                   </p>
                 )}
@@ -482,14 +482,14 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                 )}
               </div>
 
-              <div className="mt-5 grid grid-cols-2 gap-2 no-print">
+              <div className="mt-5 grid min-w-0 grid-cols-1 gap-2 no-print sm:grid-cols-2">
                 {whatsappHref && (
                   <a
                     href={safeHref(whatsappHref) || undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={onWhatsApp}
-                    className="col-span-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors hover:opacity-90"
+                    className="col-span-1 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors hover:opacity-90 sm:col-span-2"
                     style={{ background: '#12805c' }}
                   >
                     <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -601,7 +601,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           </section>
         </aside>
 
-        <section className="min-w-0 space-y-4">
+        <section className="min-w-0 w-full space-y-4">
           {page.mode === 'both' && (
             <nav
               className="flex rounded-2xl border p-1.5"
@@ -625,7 +625,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             </nav>
           )}
 
-          <article className="min-w-0 rounded-3xl border p-4 shadow-lg sm:p-6 lg:p-7" style={cardStyle}>
+          <article className="min-w-0 w-full overflow-hidden rounded-3xl border p-3 shadow-lg sm:p-6 lg:p-7" style={cardStyle}>
             {view === 'bio' ? (
               <section aria-label={isAr ? 'الروابط' : 'Links'}>
                 <div className="mb-5 flex items-center justify-between gap-3">
@@ -650,7 +650,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                 </div>
 
                 {enabledLinks.length > 0 ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                     {enabledLinks.map((link, index) => {
                       const meta = PLATFORM_META[link.platform];
                       const highlighted = Boolean(link.highlight) || index === 0;

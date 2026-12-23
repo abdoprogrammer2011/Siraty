@@ -263,8 +263,7 @@ export async function generateWhatsAppCardDataUrl(
     ctx.textAlign = 'center';
     const nameLines = wrapLines(ctx, displayName, cardW - 120, 2);
     nameLines.forEach((ln, index) => ctx.fillText(ln, centerX, y + index * (format === 'story' ? 58 : 48)));
-    y += nameLines.length > 1 ? (format === 'story' ? 58 : 48) : 0;
-    y += format === 'story' ? 58 : 48;
+    y += nameLines.length * (format === 'story' ? 58 : 48) + (format === 'story' ? 18 : 10);
 
     // Headline
     ctx.fillStyle = accent;
@@ -291,7 +290,11 @@ export async function generateWhatsAppCardDataUrl(
     }
 
     // QR box
-    const qrY = format === 'story' ? dims.h - padY - qrSize - 290 : dims.h - padY - qrSize - 170;
+    const minimumQrY = y + 18;
+    const qrY = Math.max(
+      minimumQrY,
+      format === 'story' ? dims.h - padY - qrSize - 290 : dims.h - padY - qrSize - 170
+    );
     if (qrImg) {
       drawRoundRect(ctx, centerX - qrSize / 2 - 20, qrY - 20, qrSize + 40, qrSize + 40, 32);
       ctx.fillStyle = '#ffffff';

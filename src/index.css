@@ -53,12 +53,14 @@ body {
 
   .public-profile-screen {
     max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .public-profile-screen aside,
   .public-profile-screen section,
   .public-profile-screen article {
     max-width: 100%;
+    min-width: 0;
   }
 
   .public-profile-root .no-print {
