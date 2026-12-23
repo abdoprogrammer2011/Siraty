@@ -4,15 +4,21 @@ import { importPKCS8, SignJWT } from 'npm:jose@5.9.6';
 
 const FIXED_GENERIC_CLASS_ID = '3388000000023278532.siraty_profile_v1';
 
-const allowedOrigins = new Set(
-  (Deno.env.get('ALLOWED_APP_ORIGINS') || '').split(',').map((v) => v.trim()).filter(Boolean)
-);
 const cors = (req: Request) => {
   const origin = req.headers.get('Origin') || '';
+  const configured = (Deno.env.get('ALLOWED_APP_ORIGINS') || '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const allowed = new Set([
+    ...configured,
+    'https://siraty-five.vercel.app',
+  ]);
   return {
-    'Access-Control-Allow-Origin': allowedOrigins.has(origin) ? origin : 'null',
-    'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
+    'Access-Control-Allow-Origin': allowed.has(origin) ? origin : 'null',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
 };
@@ -34,7 +40,9 @@ const isHttpsUrl = (value: unknown) => {
 };
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: cors(req) });
+  }
   if (req.method !== 'POST') return json(req, 405, { error: 'Method not allowed' });
   const auth = req.headers.get('Authorization') || '';
   if (!/^Bearer\s+.+/.test(auth)) return json(req, 401, { error: 'Authentication required' });
