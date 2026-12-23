@@ -84,37 +84,29 @@ Preserve Arabic as Arabic and English as English; keep technical terms natural. 
 Return STRICT JSON matching this exact shape (no markdown code fences, no extra prose):
 
 {
-  "display_name": "string",
-  "headline": "string (short role / title)",
-  "bio": "string (2-3 crisp sentences summary)",
-  "location": "string (city, country if present)",
-  "availability": "string (e.g. Available for freelance / متاح للعمل)",
-  "email": "string",
-  "phone": "string",
-  "whatsapp": "string (digits with country code if present, e.g. 2010xxxxxxxx)",
-  "website": "string",
-  "links": [
-    { "platform": "linkedin|github|behance|instagram|facebook|tiktok|youtube|x|whatsapp|website|instapay", "label": "string", "url": "string" }
-  ],
-  "experiences": [
-    { "role": "string", "company": "string", "period": "string", "description": "string" }
-  ],
-  "education": [
-    { "degree": "string", "school": "string", "period": "string" }
-  ],
+  "profile": {
+    "name": "string|null",
+    "headline": "string|null",
+    "bio": "string|null",
+    "location": "string|null",
+    "email": "string|null",
+    "phone": "string|null"
+  },
+  "links": [{ "type": "string", "label": "string", "url": "string" }],
+  "buttons": [{ "label": "string", "href": "string", "variant": "primary|secondary|accent" }],
+  "experience": [{ "role": "string", "company": "string", "date": "string|null", "location": "string|null", "description": "string|null" }],
+  "education": [{ "degree": "string", "institution": "string", "date": "string|null", "details": "string|null" }],
+  "projects": [{ "title": "string", "description": "string|null", "tech": ["string"], "url": "string|null" }],
   "skills": ["string"],
-  "languages": [
-    { "name": "string", "level": "string" }
-  ],
-  "projects": [
-    { "title": "string", "description": "string", "url": "string", "tags": ["string"] }
-  ],
-  "certifications": [
-    { "title": "string", "issuer": "string", "year": "string" }
-  ]
+  "certifications": [{ "name": "string", "issuer": "string|null", "date": "string|null", "url": "string|null" }],
+  "missing_or_skipped_fields": ["string"]
 }
 
 Rules:
+- Presence-only. If existing_page is supplied, preserve existing values for fields without valid CV evidence. Preserve existing arrays when CV evidence is absent.
+- Never swap name/headline/location/education. Name must be a person name explicitly present.
+- email must be valid; invalid or missing email is null. Never fabricate contacts or URLs.
+- links/buttons only if explicitly present. No empty skeleton items.
 - Scan the WHOLE source. Extract complete content and every supported section, not only the first page.
 - Links may appear inline, in lists, in parentheses, or in marker syntax. Extract them; for example "<link>youtube.com</link>" means a YouTube link only if the URL/platform evidence says so.
 - Preserve existing data in SOURCE. Do not replace one section with a generic summary.
@@ -209,18 +201,85 @@ function isStringArray(value: unknown): value is string[] {
 function isValidParsedProfile(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  for (const field of STRING_FIELDS) {
-    if (record[field] !== undefined && typeof record[field] !== 'string') return false;
+  const profile = record.profile;
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
+  for (const key of ['name', 'headline', 'bio', 'location', 'email', 'phone']) {
+    const item = (profile as Record<string, unknown>)[key];
+    if (item !== null && item !== undefined && typeof item !== 'string') return false;
   }
-  for (const field of ['links', 'experiences', 'education', 'skills', 'languages', 'projects', 'certifications']) {
-    if (record[field] !== undefined && !Array.isArray(record[field])) return false;
-  }
-  if (record.skills !== undefined && !isStringArray(record.skills)) return false;
-  for (const field of ['links', 'experiences', 'education', 'languages', 'projects', 'certifications']) {
-    const items = record[field];
-    if (Array.isArray(items) && items.length > 100) return false;
+  for (const key of ['links', 'buttons', 'experience', 'education', 'projects', 'skills', 'certifications', 'missing_or_skipped_fields']) {
+    if (record[key] !== undefined && !Array.isArray(record[key])) return false;
   }
   return true;
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function toInternalProfile(requested: Record<string, unknown>, existingPage: Record<string, unknown> | null): Record<string, unknown> {
+  const profile = (requested.profile || {}) as Record<string, unknown>;
+  const existing = existingPage || {};
+  const email = typeof profile.email === 'string' && emailPattern.test(profile.email.trim()) ? profile.email.trim() : (typeof existing.email === 'string' ? existing.email : '');
+  const links = Array.isArray(requested.links) ? requested.links : [];
+  const buttons = Array.isArray(requested.buttons) ? requested.buttons : [];
+  const existingLinks = Array.isArray(existing.links) ? existing.links : [];
+  const mappedLinks = [...links, ...buttons].filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item, idx) => {
+    const url = cleanText(item.url ?? item.href, 1000);
+    const type = cleanText(item.type ?? item.variant ?? 'website', 40).toLowerCase();
+    const platform = ['whatsapp','instagram','tiktok','facebook','linkedin','x','youtube','github','behance','maps','instapay','vodafone_cash','telegram','website','email','phone'].includes(type) ? type : 'website';
+    return {
+      id: `ai-lnk-${idx}-${Date.now()}`,
+      platform,
+      label: cleanText(item.label, 120) || platform,
+      url,
+      enabled: true,
+      highlight: idx === 0,
+      clicks: 0,
+    };
+  }).filter((item) => item.url);
+  const experienceRaw = Array.isArray(requested.experience) ? requested.experience : [];
+  const educationRaw = Array.isArray(requested.education) ? requested.education : [];
+  const projectsRaw = Array.isArray(requested.projects) ? requested.projects : [];
+  const skillsRaw = Array.isArray(requested.skills) ? requested.skills : [];
+  const certRaw = Array.isArray(requested.certifications) ? requested.certifications : [];
+
+  return {
+    display_name: cleanText(profile.name) || cleanText(existing.display_name),
+    headline: cleanText(profile.headline) || cleanText(existing.headline),
+    bio: cleanText(profile.bio, 1500) || cleanText(existing.bio, 1500),
+    location: cleanText(profile.location) || cleanText(existing.location),
+    email,
+    phone: cleanText(profile.phone, 50) || cleanText(existing.phone, 50),
+    website: cleanText(existing.website),
+    links: mappedLinks.length ? mappedLinks : existingLinks,
+    experiences: experienceRaw.length ? experienceRaw.filter((item): item is Record<string, unknown> => Boolean(item)).map((item, idx) => ({
+      id: `ai-exp-${idx}-${Date.now()}`,
+      role: cleanText(item.role, 200),
+      company: cleanText(item.company, 200),
+      period: cleanText(item.date, 80),
+      description: cleanText(item.description, 3000),
+    })).filter((item) => item.role || item.company) : (Array.isArray(existing.experiences) ? existing.experiences : []),
+    education: educationRaw.length ? educationRaw.filter((item): item is Record<string, unknown> => Boolean(item)).map((item, idx) => ({
+      id: `ai-edu-${idx}-${Date.now()}`,
+      degree: cleanText(item.degree, 200),
+      school: cleanText(item.institution, 200),
+      period: cleanText(item.date, 80),
+    })).filter((item) => item.degree || item.school) : (Array.isArray(existing.education) ? existing.education : []),
+    projects: projectsRaw.length ? projectsRaw.filter((item): item is Record<string, unknown> => Boolean(item)).map((item, idx) => ({
+      id: `ai-proj-${idx}-${Date.now()}`,
+      title: cleanText(item.title, 200),
+      description: cleanText(item.description, 3000),
+      url: cleanText(item.url, 1000),
+      tags: Array.isArray(item.tech) ? item.tech.map((tag) => cleanText(tag, 80)).filter(Boolean) : [],
+    })).filter((item) => item.title) : (Array.isArray(existing.projects) ? existing.projects : []),
+    skills: skillsRaw.length ? skillsRaw.map((item) => cleanText(item, 100)).filter(Boolean) : (Array.isArray(existing.skills) ? existing.skills : []),
+    languages: Array.isArray(existing.languages) ? existing.languages : [],
+    certifications: certRaw.length ? certRaw.filter((item): item is Record<string, unknown> => Boolean(item)).map((item, idx) => ({
+      id: `ai-cert-${idx}-${Date.now()}`,
+      title: cleanText(item.name, 200),
+      issuer: cleanText(item.issuer, 200),
+      year: cleanText(item.date, 20),
+    })).filter((item) => item.title) : (Array.isArray(existing.certifications) ? existing.certifications : []),
+  };
 }
 
 function sanitizeParsedProfile(value: Record<string, unknown>): Record<string, unknown> {
@@ -336,6 +395,9 @@ serve(async (req) => {
     const fileMimeType = typeof body.fileMimeType === 'string' ? body.fileMimeType.toLowerCase() : '';
     const targetLocale = body.targetLocale === 'en' ? 'en' : 'ar';
     const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : '';
+    const existingPage = body.existingPage && typeof body.existingPage === 'object' && !Array.isArray(body.existingPage)
+      ? body.existingPage as Record<string, unknown>
+      : null;
     if (!/^[A-Za-z0-9_-]{16,100}$/.test(idempotencyKey)) {
       return errorResponse(req, 400, 'A valid request key is required', 'Idempotency key is missing or invalid.', 'request');
     }
@@ -384,7 +446,7 @@ serve(async (req) => {
     if (!geminiKey) return errorResponse(req, 503, 'The analysis service is not configured', 'GEMINI_API_KEY is missing.', 'config');
 
     const parts: Array<Record<string, unknown>> = [
-      { text: `${SYSTEM_PROMPT}\nTarget language preference: ${targetLocale === 'ar' ? 'Arabic (keep English technical terms where natural)' : 'English'}.` },
+      { text: `${SYSTEM_PROMPT}\nTarget language preference: ${targetLocale === 'ar' ? 'Arabic (keep English technical terms where natural)' : 'English'}.\n${existingPage ? `EXISTING_PAGE JSON (preserve when CV lacks valid evidence):\n${JSON.stringify(existingPage).slice(0, 12000)}` : 'No existing_page provided.'}` },
     ];
     if (fileBase64) parts.push({ inline_data: { mime_type: fileMimeType, data: fileBase64 } });
     if (text) parts.push({ text: `SOURCE CV / PORTFOLIO CONTENT:\n${text}` });
@@ -445,7 +507,8 @@ serve(async (req) => {
       console.error('Gemini output schema failed', JSON.stringify(parsed).slice(0, 4000));
       return errorResponse(req, 422, 'AI output did not match the required format', 'The provider output failed schema validation.', 'gemini_schema');
     }
-    return jsonResponse(req, 200, { data: sanitizeParsedProfile(parsed as Record<string, unknown>) });
+    const internal = toInternalProfile(parsed as Record<string, unknown>, existingPage);
+    return jsonResponse(req, 200, { data: sanitizeParsedProfile(internal) });
   } catch (error) {
     console.error('CV analysis handler failed', error);
     return errorResponse(req, 500, 'CV analysis failed', String(error instanceof Error ? error.message : error), 'handler');

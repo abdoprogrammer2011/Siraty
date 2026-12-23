@@ -427,12 +427,29 @@ export async function parseCvWithAI(options: {
   text: string;
   file?: File | null;
   targetLocale: Locale;
+  existingPage?: import('../types/siraty').SiratyPage;
 }): Promise<ParsedProfileData> {
-  const { text, file, targetLocale } = options;
+  const { text, file, targetLocale, existingPage } = options;
 
   // 1) Try Supabase Edge Function `parse-cv` (recommended production flow)
   if (supabase && isSupabaseConfigured) {
     const body: Record<string, unknown> = { text, targetLocale, idempotencyKey: crypto.randomUUID() };
+    if (existingPage) {
+      body.existingPage = {
+        display_name: existingPage.display_name,
+        headline: existingPage.headline,
+        bio: existingPage.bio,
+        location: existingPage.location,
+        email: existingPage.email,
+        phone: existingPage.phone,
+        links: existingPage.links,
+        experiences: existingPage.experiences,
+        education: existingPage.education,
+        skills: existingPage.skills,
+        projects: existingPage.projects,
+        certifications: existingPage.certifications,
+      };
+    }
     if (file) {
       if (file.size > 5 * 1024 * 1024) throw new Error('CV files must be 5 MB or smaller');
       body.fileBase64 = await fileToBase64(file);

@@ -133,6 +133,7 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
         text: cvText,
         file,
         targetLocale: page.locale,
+        existingPage: page,
       });
 
       const updates: Partial<SiratyPage> = {
