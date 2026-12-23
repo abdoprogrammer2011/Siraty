@@ -65,6 +65,21 @@ where u.id = a.id
     or a.email_verified_at is distinct from u.email_confirmed_at
   );
 
+create or replace function public.is_current_user_email_verified()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select coalesce(
+    (select u.email_confirmed_at is not null
+     from auth.users u
+     where u.id = auth.uid()),
+    false
+  );
+$$;
+
 create or replace function public.protect_sensitive_page_fields()
 returns trigger
 language plpgsql
