@@ -173,12 +173,17 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
   useEffect(() => {
     const previousTitle = document.title;
+    const previousCanonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const previousCanonicalHref = previousCanonical?.href || null;
+    const previousJsonLd = document.getElementById('siraty-public-person-schema');
     const metaDefinitions = [
       ['property', 'og:title', page.noindex ? 'Siraty | سيرتي' : `${displayName} | Siraty`],
       ['property', 'og:description', page.noindex ? 'Create your professional profile on Siraty.' : bio || headline],
       ['property', 'og:type', 'profile'],
       ['property', 'og:url', profileUrl],
       ['property', 'og:site_name', 'Siraty | سيرتي'],
+      ['name', 'description', page.noindex ? 'Siraty professional profile' : `${bio || headline || `${displayName} | Siraty`}`.slice(0, 300)],
+      ['name', 'robots', page.noindex ? 'noindex, nofollow' : 'index, follow'],
       ['name', 'twitter:card', 'summary_large_image'],
       ['name', 'twitter:title', page.noindex ? 'Siraty | سيرتي' : `${displayName} | Siraty`],
       ['name', 'twitter:description', page.noindex ? 'Create your professional profile on Siraty.' : bio || headline],
@@ -210,6 +215,26 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       element.setAttribute(attribute, name);
       element.content = content;
     }
+    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') || document.head.appendChild(document.createElement('link'));
+    canonical.rel = 'canonical';
+    canonical.href = profileUrl;
+    const jsonLdId = 'siraty-public-person-schema';
+    if (!page.noindex) {
+      const jsonLd = previousJsonLd || document.createElement('script');
+      jsonLd.id = jsonLdId;
+      jsonLd.setAttribute('type', 'application/ld+json');
+      jsonLd.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Person',
+        name: displayName,
+        description: bio || headline,
+        url: profileUrl,
+        image: [page.avatar_url, page.cover_url].find((value) => value && /^https:/i.test(value)) || undefined,
+      });
+      if (!previousJsonLd) document.head.appendChild(jsonLd);
+    } else {
+      previousJsonLd?.remove();
+    }
     document.title = page.noindex ? 'Siraty | سيرتي' : `${displayName} | سيرتي Siraty`;
 
     return () => {
@@ -217,6 +242,16 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       for (const item of previousMeta) {
         if (item.content === null) item.element?.remove();
         else if (item.element) item.element.content = item.content;
+      }
+      if (previousCanonical) {
+        previousCanonical.href = previousCanonicalHref || '';
+      } else {
+        document.head.querySelector('link[rel="canonical"]')?.remove();
+      }
+      if (previousJsonLd) {
+        document.head.appendChild(previousJsonLd);
+      } else {
+        document.getElementById('siraty-public-person-schema')?.remove();
       }
     };
   }, [bio, displayName, headline, page.avatar_url, page.bio, page.cover_url, page.display_name, page.headline, page.noindex, profileUrl]);

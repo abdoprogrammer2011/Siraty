@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /auth
+Disallow: /dashboard
+Disallow: /builder
+Disallow: /admin
+Disallow: /redeem
+
+Sitemap: https://siraty-five.vercel.app/sitemap.xml

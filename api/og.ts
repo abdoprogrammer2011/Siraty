@@ -20,6 +20,8 @@ interface PublicProfile {
   avatar_url: string;
   cover_url?: string;
   noindex?: boolean;
+  maintenance?: boolean;
+  updated_at?: string;
 }
 
 const escapeHtml = (value: string): string =>
@@ -35,7 +37,7 @@ const escapeHtml = (value: string): string =>
   });
 
 const htmlPage = (title: string, description: string, image: string, canonicalUrl: string, noindex = false): string => `<!doctype html>
-<html lang="ar">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,6 +56,14 @@ const htmlPage = (title: string, description: string, image: string, canonicalUr
     <meta name="twitter:description" content="${escapeHtml(description)}">
     ${image ? `<meta name="twitter:image" content="${escapeHtml(image)}">` : ''}
     <meta http-equiv="refresh" content="0;url=${escapeHtml(canonicalUrl)}">
+    ${noindex ? '' : `<script type="application/ld+json">${JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Person",
+      name: title.replace(/\s*\|\s*Siraty\s*$/, ''),
+      description,
+      url: canonicalUrl,
+      image: image || undefined,
+    }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')}</script>`}
   </head>
   <body><a href="${escapeHtml(canonicalUrl)}">Continue to Siraty</a></body>
 </html>`;
@@ -83,7 +93,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
   try {
     const endpoint = new URL('/rest/v1/siraty_pages', supabaseUrl);
-    endpoint.searchParams.set('select', 'username,display_name,headline,bio,avatar_url,cover_url,noindex');
+    endpoint.searchParams.set('select', 'username,display_name,headline,bio,avatar_url,cover_url,noindex,maintenance,updated_at');
     endpoint.searchParams.set('username', `eq.${username}`);
     endpoint.searchParams.set('is_published', 'eq.true');
     endpoint.searchParams.set('is_banned', 'eq.false');
@@ -112,7 +122,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const canonicalUrl = `https://${safeHost}/${encodeURIComponent(username)}`;
     const profiles = (await profileResponse.json()) as PublicProfile[];
     const profile = profiles[0];
-    if (!profile || profile.noindex) {
+    if (!profile || profile.noindex || profile.maintenance) {
       const neutralImage = `https://${safeHost}/og-default.svg`;
       response.statusCode = 200;
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
