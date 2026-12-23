@@ -10,7 +10,7 @@ import {
   UpgradeRequestRecord,
   UserAccount,
 } from '../types/siraty';
-import { isSupabaseConfigured, supabase } from './supabase';
+import { buildProfileUrl, isSupabaseConfigured, supabase } from './supabase';
 
 const LOCAL_PAGES_KEY = 'siraty_pages_v1';
 const LOCAL_EVENTS_KEY = 'siraty_events_v1';
@@ -330,6 +330,14 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
         throw new Error('Permission denied: this page is not owned by the active account.');
       }
       throw error;
+    }
+    if (cleanPage.is_published) {
+      try {
+        const { createGoogleWalletSaveLink } = await import('./googleWallet');
+        void createGoogleWalletSaveLink(cleanPage.id, buildProfileUrl(cleanPage.username), 'patch').catch(() => undefined);
+      } catch {
+        // Wallet updates are optional and must never block page saving.
+      }
     }
     return data as SiratyPage;
   }
