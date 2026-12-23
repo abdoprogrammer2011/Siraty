@@ -187,7 +187,7 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
         <label className="mb-2 block text-xs font-bold text-slate-700">
           {isAr ? 'عايز تبني إيه؟' : 'What do you want to build?'}
         </label>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
           {(
             [
               ['bio', isAr ? 'Bio Link' : 'Bio Link'],
@@ -199,10 +199,10 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
               key={m}
               type="button"
               onClick={() => setTargetMode(m)}
-              className={`h-10 rounded-xl border text-xs font-bold transition-colors ${
+              className={`h-9 rounded-lg text-xs font-bold transition-colors ${
                 targetMode === m
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-white'
               }`}
             >
               {label}
@@ -212,17 +212,19 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
       </div>
 
       {/* File Upload Dropzone */}
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center transition-colors hover:border-emerald-500 hover:bg-emerald-50/40">
-        <FileUp className="h-7 w-7 text-emerald-600 mb-2" aria-hidden="true" />
-        <span className="text-xs font-bold text-slate-800">
+      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-start transition-colors hover:border-emerald-500 hover:bg-emerald-50/40">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><FileUp className="h-5 w-5" aria-hidden="true" /></span>
+        <span className="min-w-0">
+        <span className="block truncate text-xs font-bold text-slate-800">
           {file
             ? file.name
             : isAr
             ? 'اضغط لاختيار ملف CV أو Portfolio (PDF / TXT / MD)'
             : 'Click to upload CV or Portfolio (PDF / TXT / MD)'}
         </span>
-        <span className="mt-1 text-[11px] text-slate-500">
+        <span className="mt-0.5 block text-[11px] text-slate-500">
           {isAr ? 'تُحلَّل ملفات PDF تلقائيًا لاستخراج بياناتك.' : 'PDF files are analyzed automatically to extract your details.'}
+        </span>
         </span>
         <input type="file" accept=".pdf,.txt,.md,.json,.csv" onChange={handleFileChange} className="sr-only" />
       </label>

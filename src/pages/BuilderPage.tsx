@@ -152,30 +152,35 @@ export const BuilderPage: React.FC = () => {
   return (
     <div className="studio-grid flex min-h-[calc(100vh-4rem)] flex-col">
       {/* Studio Top Bar */}
-      <div className="glass-surface sticky top-16 z-30 border-x-0 border-t-0 px-4 py-2.5">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3">
+      <div className="sticky top-16 z-30 h-14 border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-xl sm:px-4">
+        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/dashboard"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/60 px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-white"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
             >
               <BackArrow className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t.builderBack}</span>
             </Link>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">{page.display_name}</p>
-              <p dir="ltr" className="truncate text-[11px] font-mono text-emerald-700">
-                /{page.username}
-              </p>
-            </div>
+            <p dir="ltr" className="min-w-0 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-mono text-slate-700">
+              siraty.app/{page.username}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 sm:flex">
+              <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-bold ${previewDevice === 'mobile' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+                <Smartphone className="h-3.5 w-3.5" /> {t.previewMobile}
+              </button>
+              <button type="button" onClick={() => setPreviewDevice('desktop')} aria-pressed={previewDevice === 'desktop'} className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-bold ${previewDevice === 'desktop' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+                <Monitor className="h-3.5 w-3.5" /> {t.previewDesktop}
+              </button>
+            </div>
             <a
               href={`/${page.username}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden h-9 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/60 px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-white sm:inline-flex"
+              className="hidden h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>{t.viewPage}</span>
@@ -191,10 +196,11 @@ export const BuilderPage: React.FC = () => {
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-extrabold text-white shadow-sm transition-colors ${
+              className={`relative inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-extrabold text-white shadow-sm transition-colors ${
                 savedFlag ? 'bg-emerald-900' : 'bg-emerald-800 hover:bg-emerald-900'
               } disabled:opacity-60`}
             >
+              {!savedFlag && <span className="absolute -start-1 -top-1 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white" aria-label="Unsaved changes" />}
               {saving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : savedFlag ? (
@@ -213,26 +219,9 @@ export const BuilderPage: React.FC = () => {
           </p>
         )}
 
-        {/* Mobile pane switcher */}
-        <div className="glass-surface mt-2.5 grid grid-cols-2 gap-1 rounded-xl p-1 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobilePane('editor')}
-            className={`h-9 rounded-lg text-xs font-bold ${
-              mobilePane === 'editor' ? 'bg-slate-900 text-white' : 'text-slate-600'
-            }`}
-          >
-            {t.editorTab}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobilePane('preview')}
-            className={`h-9 rounded-lg text-xs font-bold ${
-              mobilePane === 'preview' ? 'bg-slate-900 text-white' : 'text-slate-600'
-            }`}
-          >
-            {t.previewTab}
-          </button>
+        <div className="fixed bottom-3 inset-x-3 z-40 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xl lg:hidden">
+          <button type="button" onClick={() => setMobilePane('editor')} className={`h-9 rounded-lg text-xs font-bold ${mobilePane === 'editor' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>{t.editorTab}</button>
+          <button type="button" onClick={() => setMobilePane('preview')} className={`h-9 rounded-lg text-xs font-bold ${mobilePane === 'preview' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>{t.previewTab}</button>
         </div>
       </div>
 
@@ -246,7 +235,7 @@ export const BuilderPage: React.FC = () => {
         >
           {/* Tab Strip */}
           <nav
-            className="glass-flyout flex gap-1 overflow-x-auto border-x-0 border-t-0 px-2 pt-2"
+            className="flex min-h-[50px] items-end gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2"
             role="tablist"
             aria-label="Builder sections"
           >
@@ -260,12 +249,13 @@ export const BuilderPage: React.FC = () => {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-t-xl border-b-2 px-3 py-2.5 text-xs font-bold transition-colors ${
+                  className={`relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-bold transition-colors ${
                     active
-                      ? 'border-transparent bg-slate-900 text-white'
-                      : 'border-transparent text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                      ? 'rounded-lg bg-slate-100 text-slate-950'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
+                  {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-600" />}
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{item.label}</span>
                 </button>
@@ -274,7 +264,7 @@ export const BuilderPage: React.FC = () => {
           </nav>
 
           {/* Active Tab Body */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 lg:max-h-[calc(100vh-10.5rem)]">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:max-h-[calc(100vh-9.5rem)]">
             {tab === 'ai' && <AiBuilderTab page={page} onApply={applyUpdates} onBeforeAi={snapshotBeforeAi} />}
             {tab === 'info' && <InfoTab page={page} userId={user?.id || 'demo'} onChange={applyUpdates} />}
             {tab === 'links' && <LinksTab page={page} onChange={applyUpdates} />}
@@ -286,42 +276,24 @@ export const BuilderPage: React.FC = () => {
 
         {/* Live Preview Pane */}
         <div
-          className={`flex flex-col items-center p-4 sm:p-6 lg:col-span-6 xl:col-span-7 ${
+          className={`relative flex flex-col items-center overflow-hidden p-4 sm:p-6 lg:col-span-6 xl:col-span-7 ${
             mobilePane === 'editor' ? 'hidden lg:flex' : 'flex'
           }`}
+          style={{
+            backgroundImage: 'radial-gradient(circle, rgba(15,23,42,.12) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
+            backgroundColor: '#f7faf8',
+          }}
         >
-          <div className="glass-surface mb-4 inline-flex items-center gap-1 rounded-xl p-1">
-            <button
-              type="button"
-              onClick={() => setPreviewDevice('mobile')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${
-                previewDevice === 'mobile' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white/70'
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span>{t.previewMobile}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreviewDevice('desktop')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${
-                previewDevice === 'desktop' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white/70'
-              }`}
-            >
-              <Monitor className="h-3.5 w-3.5" />
-              <span>{t.previewDesktop}</span>
-            </button>
-          </div>
-
           {previewDevice === 'mobile' ? (
-            <div className="w-full max-w-[390px] rounded-[2.6rem] border-[8px] border-slate-900 bg-slate-900 shadow-2xl overflow-hidden">
-              <div className="mx-auto mt-2 mb-1.5 h-4 w-24 rounded-full bg-slate-800" />
-              <div className="h-[640px] overflow-y-auto rounded-[1.9rem] bg-white">
+            <div className="relative my-auto w-full max-w-[390px] rounded-[2.2rem] border border-slate-300 bg-slate-100 p-2 shadow-[0_24px_70px_rgba(15,23,42,.18)]">
+              <div className="mx-auto mb-2 h-4 w-24 rounded-full bg-slate-300" />
+              <div className="h-[640px] overflow-y-auto rounded-[1.65rem] bg-white">
                 <ProfileRenderer page={page} compact onOpenShare={() => setTab('share')} />
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-3xl rounded-2xl border border-slate-300 bg-white shadow-2xl overflow-hidden">
+            <div className="my-auto w-full max-w-3xl rounded-2xl border border-slate-300 bg-white shadow-[0_24px_70px_rgba(15,23,42,.16)] overflow-hidden">
               <div dir="ltr" className="flex items-center gap-2 border-b border-slate-200 bg-slate-100 px-4 py-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
                 <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />

@@ -64,7 +64,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
         <legend className="mb-2 text-xs font-bold text-slate-700">
           {isAr ? 'نوع الصفحة' : 'Page Mode'}
         </legend>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
           {(
             [
               ['bio', isAr ? 'Bio Link' : 'Bio Link'],
@@ -76,10 +76,10 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               key={m}
               type="button"
               onClick={() => onChange({ mode: m })}
-              className={`h-10 rounded-xl border text-xs font-bold transition-colors ${
+              className={`h-9 rounded-lg text-xs font-bold transition-colors ${
                 page.mode === m
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-white'
               }`}
             >
               {label}
