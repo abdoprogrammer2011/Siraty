@@ -129,14 +129,14 @@ serve(async (req) => {
       barcode: {
         type: 'QR_CODE',
         value: canonicalUrl,
-        alternateText: 'Open Siraty profile',
+        alternateText: 'Siraty profile',
       },
       heroImage: heroUrl ? { sourceUri: { uri: heroUrl } } : undefined,
       cardTitle: { defaultValue: { language: 'en-US', value: 'Siraty Card' } },
       header: { defaultValue: { language: 'en-US', value: cleanText(page.display_name, 80) || 'Siraty' } },
       subheader: { defaultValue: { language: 'en-US', value: cleanText(page.headline, 120) } },
       textModulesData: [
-        { id: 'profile', header: 'Profile', body: canonicalUrl.slice(0, 2048) },
+        { id: 'profile', header: 'Profile', body: canonicalUrl.slice(0, 512) },
         page.location ? { id: 'location', header: 'Location', body: cleanText(page.location, 80) } : null,
         page.instapay ? { id: 'instapay', header: 'InstaPay', body: cleanText(page.instapay, 80) } : null,
       ].filter(Boolean),

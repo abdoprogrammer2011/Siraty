@@ -43,7 +43,7 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
     setWalletError('');
     try {
       const result = await createGoogleWalletSaveLink(page.id, buildProfileUrl(page.username));
-      setSaveQr(await QRCode.toDataURL(result.saveUrl, { width: 360, margin: 2 }));
+      setSaveQr(await QRCode.toDataURL(buildProfileUrl(page.username), { width: 360, margin: 2 }));
       onTrackEvent?.('wallet_google', { provider: 'google' });
       const opened = window.open(result.saveUrl, '_blank', 'noopener,noreferrer');
       if (!opened) setWalletError(isAr ? 'المتصفح منع فتح النافذة. استخدم رمز QR أدناه.' : 'The browser blocked the window. Use the QR code below.');
@@ -110,7 +110,7 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
         {saveQr && (
           <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-center">
             <img src={saveQr} alt="Google Wallet save QR" className="mx-auto h-48 w-48" />
-            <p className="text-xs text-slate-500">{isAr ? 'امسح لفتح بطاقة المحفظة' : 'Scan to open wallet card'}</p>
+            <p className="text-xs text-slate-500">{isAr ? 'امسح لفتح صفحة Siraty الشخصية' : 'Scan to open the Siraty profile page'}</p>
           </div>
         )}
         <div className="mt-3 grid grid-cols-2 gap-2">
