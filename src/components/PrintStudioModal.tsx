@@ -60,15 +60,12 @@ export const PrintStudioModal: React.FC<{ open: boolean; page: SiratyPage; isAr:
   }), [fields, settings]);
 
   const shortUrl = useMemo(() => {
-    const devOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     const url = buildProfileUrl(page.username);
-    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url)) return `siraty.app/${page.username}`;
-    if (devOrigin && url.startsWith(devOrigin)) return `siraty.app/${page.username}`;
     try {
       const parsed = new URL(url);
-      return `${parsed.hostname === 'www.siraty.app' ? 'siraty.app' : parsed.host}/${page.username}`;
+      return `${parsed.host}/${page.username}`;
     } catch {
-      return `siraty.app/${page.username}`;
+      return `${page.username}`;
     }
   }, [page.username]);
 
