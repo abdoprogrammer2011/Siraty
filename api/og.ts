@@ -108,7 +108,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const hostHeader = request.headers['x-forwarded-host'] || request.headers.host || 'siraty.app';
     const host = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader;
     const allowedHosts = new Set(
-      (process.env.ALLOWED_PUBLIC_HOSTS || 'siraty.app,www.siraty.app')
+      (process.env.ALLOWED_PUBLIC_HOSTS || 'siraty-five.vercel.app,siraty.app,www.siraty.app')
         .split(',')
         .map((item) => item.trim().toLowerCase())
         .filter(Boolean)

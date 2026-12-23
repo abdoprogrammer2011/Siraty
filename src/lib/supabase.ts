@@ -23,9 +23,9 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 export function getPublicSiteUrl(): string {
-  const envUrl = import.meta.env.VITE_SITE_URL?.trim();
+  if (typeof window !== 'undefined') return window.location.origin.replace(/\/+$/, '');
+  const envUrl = ((import.meta.env.PUBLIC_SITE_URL || import.meta.env.SITE_URL || import.meta.env.VITE_SITE_URL) || '').trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
-  if (typeof window !== 'undefined') return window.location.origin;
   return 'https://siraty.app';
 }
 
