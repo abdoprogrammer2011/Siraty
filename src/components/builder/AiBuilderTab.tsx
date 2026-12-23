@@ -316,10 +316,34 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
                 ['headline', isAr ? 'المسمى' : 'Headline'],
                 ['bio', isAr ? 'نبذة' : 'Bio'],
                 ['location', isAr ? 'الموقع' : 'Location'],
+                ['email', isAr ? 'البريد' : 'Email'],
+                ['phone', isAr ? 'الهاتف' : 'Phone'],
+                ['links', isAr ? 'روابط متصلة' : 'Links'],
+                ['experiences', isAr ? 'الخبرات' : 'Experience'],
+                ['education', isAr ? 'التعليم' : 'Education'],
+                ['projects', isAr ? 'المشاريع' : 'Projects'],
+                ['skills', isAr ? 'المهارات' : 'Skills'],
+                ['certifications', isAr ? 'الشهادات' : 'Certifications'],
               ].map(([key, label]) => (
                 <div key={key} className="grid grid-cols-[90px_minmax(0,1fr)] gap-2 rounded-lg border border-slate-200 p-2">
                   <dt className="font-bold text-slate-600">{label}</dt>
-                  <dd className="break-words text-slate-900">{String(pendingUpdates[key as keyof SiratyPage] ?? '') || '—'}</dd>
+                  <dd className="break-words text-slate-900">
+                    {Array.isArray(pendingUpdates[key as keyof SiratyPage])
+                      ? (() => {
+                          const items = pendingUpdates[key as keyof SiratyPage] as unknown[];
+                          return items.length
+                            ? items.map((item) => {
+                                if (typeof item === 'string') return item;
+                                if (item && typeof item === 'object') {
+                                  const record = item as Record<string, unknown>;
+                                  return record.name || record.title || record.role || record.degree || record.label || record.platform || '—';
+                                }
+                                return '—';
+                              }).join('، ')
+                            : '—';
+                        })()
+                      : String(pendingUpdates[key as keyof SiratyPage] ?? '') || '—'}
+                  </dd>
                 </div>
               ))}
             </dl>

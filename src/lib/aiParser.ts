@@ -57,7 +57,7 @@ const parsedProfileSchema = z.object({
 
 const suspiciousText = (value: string) =>
   /^[\s\p{P}\p{S}]*$/u.test(value) ||
-  /^(سيب|ليس|صف الأول|first grade)$/iu.test(value.trim());
+  /^(سيب|ليس|الصف الأول|صف الأول|الصف الاول|first grade)$/iu.test(value.trim());
 
 export interface ParsedProfileData {
   display_name?: string;
@@ -112,14 +112,33 @@ function normalizeParsedResult(
   const certRaw = Array.isArray(raw.certifications) ? raw.certifications : [];
   const skillsRaw = Array.isArray(raw.skills) ? raw.skills : [];
 
+  const profileRaw = raw.profile && typeof raw.profile === 'object' && !Array.isArray(raw.profile)
+    ? raw.profile as Record<string, unknown>
+    : null;
+  const normalizedName = profileRaw && typeof profileRaw.name === 'string'
+    ? profileRaw.name.trim()
+    : typeof raw.display_name === 'string'
+      ? raw.display_name.trim()
+      : undefined;
+
   return {
-    display_name: typeof raw.display_name === 'string' ? raw.display_name.trim() : undefined,
-    headline: typeof raw.headline === 'string' ? raw.headline.trim() : undefined,
-    bio: typeof raw.bio === 'string' ? raw.bio.trim() : undefined,
-    location: typeof raw.location === 'string' ? raw.location.trim() : undefined,
+    display_name: normalizedName,
+    headline: profileRaw && typeof profileRaw.headline === 'string'
+      ? profileRaw.headline.trim()
+      : typeof raw.headline === 'string' ? raw.headline.trim() : undefined,
+    bio: profileRaw && typeof profileRaw.bio === 'string'
+      ? profileRaw.bio.trim()
+      : typeof raw.bio === 'string' ? raw.bio.trim() : undefined,
+    location: profileRaw && typeof profileRaw.location === 'string'
+      ? profileRaw.location.trim()
+      : typeof raw.location === 'string' ? raw.location.trim() : undefined,
     availability: typeof raw.availability === 'string' ? raw.availability.trim() : undefined,
-    email: typeof raw.email === 'string' ? raw.email.trim() : undefined,
-    phone: typeof raw.phone === 'string' ? raw.phone.trim() : undefined,
+    email: profileRaw && typeof profileRaw.email === 'string'
+      ? profileRaw.email.trim()
+      : typeof raw.email === 'string' ? raw.email.trim() : undefined,
+    phone: profileRaw && typeof profileRaw.phone === 'string'
+      ? profileRaw.phone.trim()
+      : typeof raw.phone === 'string' ? raw.phone.trim() : undefined,
     whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.replace(/[^\d]/g, '') : undefined,
     website: typeof raw.website === 'string' ? raw.website.trim() : undefined,
     links: linksRaw

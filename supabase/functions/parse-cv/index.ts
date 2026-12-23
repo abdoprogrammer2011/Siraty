@@ -214,16 +214,20 @@ function isValidParsedProfile(value: unknown): value is Record<string, unknown> 
 }
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const suspiciousProfileText = (value: unknown) =>
+  typeof value !== 'string'
+    ? false
+    : /^(سيب|ليس|الصف الأول|صف الأول|first grade)$/iu.test(value.trim()) ||
+      /^((ال)?(خبرات|مشاريع|تعليم|مهارات|الشهادات|اللغات))$/iu.test(value.trim());
 
 function toInternalProfile(requested: Record<string, unknown>, existingPage: Record<string, unknown> | null): Record<string, unknown> {
   const profile = (requested.profile || {}) as Record<string, unknown>;
   const existing = existingPage || {};
   const email = typeof profile.email === 'string' && emailPattern.test(profile.email.trim()) ? profile.email.trim() : (typeof existing.email === 'string' ? existing.email : '');
   const links = Array.isArray(requested.links) ? requested.links : [];
-  const buttons = Array.isArray(requested.buttons) ? requested.buttons : [];
   const existingLinks = Array.isArray(existing.links) ? existing.links : [];
-  const mappedLinks = [...links, ...buttons].filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item, idx) => {
-    const url = cleanText(item.url ?? item.href, 1000);
+  const mappedLinks = links.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')).map((item, idx) => {
+    const url = cleanText(item.url, 1000);
     const type = cleanText(item.type ?? item.variant ?? 'website', 40).toLowerCase();
     const platform = ['whatsapp','instagram','tiktok','facebook','linkedin','x','youtube','github','behance','maps','instapay','vodafone_cash','telegram','website','email','phone'].includes(type) ? type : 'website';
     return {
@@ -242,11 +246,14 @@ function toInternalProfile(requested: Record<string, unknown>, existingPage: Rec
   const skillsRaw = Array.isArray(requested.skills) ? requested.skills : [];
   const certRaw = Array.isArray(requested.certifications) ? requested.certifications : [];
 
+  const name = suspiciousProfileText(profile.name) ? '' : cleanText(profile.name);
+  const headline = suspiciousProfileText(profile.headline) ? '' : cleanText(profile.headline);
+  const location = suspiciousProfileText(profile.location) ? '' : cleanText(profile.location);
   return {
-    display_name: cleanText(profile.name) || cleanText(existing.display_name),
-    headline: cleanText(profile.headline) || cleanText(existing.headline),
-    bio: cleanText(profile.bio, 1500) || cleanText(existing.bio, 1500),
-    location: cleanText(profile.location) || cleanText(existing.location),
+    display_name: name || cleanText(existing.display_name),
+    headline: headline || cleanText(existing.headline),
+    bio: suspiciousProfileText(profile.bio) ? cleanText(existing.bio, 1500) : cleanText(profile.bio, 1500) || cleanText(existing.bio, 1500),
+    location: location || cleanText(existing.location),
     email,
     phone: cleanText(profile.phone, 50) || cleanText(existing.phone, 50),
     website: cleanText(existing.website),
