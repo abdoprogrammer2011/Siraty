@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -47,12 +47,55 @@ export const BuilderPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const pageRef = useRef<SiratyPage | null>(null);
+
+  const draftKey = (id: string) => `siraty-builder-draft-${id}`;
+  const readDraft = (id: string): SiratyPage | null => {
+    try {
+      const raw = localStorage.getItem(draftKey(id));
+      if (!raw) return null;
+      const draft = JSON.parse(raw) as SiratyPage;
+      return draft.id === id ? draft : null;
+    } catch {
+      return null;
+    }
+  };
+
   useEffect(() => {
-    if (!page) return;
+    pageRef.current = page;
+  }, [page]);
+
+  useEffect(() => {
+    if (page) localStorage.setItem(draftKey(page.id), JSON.stringify(page));
+  }, [page]);
+
+  useEffect(() => {
+    const persistCurrentDraft = () => {
+      const current = pageRef.current;
+      if (current) localStorage.setItem(draftKey(current.id), JSON.stringify(current));
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') persistCurrentDraft();
+    };
+    window.addEventListener('beforeunload', persistCurrentDraft);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      persistCurrentDraft();
+      window.removeEventListener('beforeunload', persistCurrentDraft);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
-      void savePage(page).then((saved) => {
+      const current = pageRef.current;
+      if (!current) return;
+      const snapshot = JSON.stringify(current);
+      void savePage(current).then(() => {
         setSavedFlag(true);
-        setPage(saved);
+        if (pageRef.current?.id === current.id && JSON.stringify(pageRef.current) === snapshot) {
+          localStorage.removeItem(draftKey(current.id));
+        }
         window.setTimeout(() => setSavedFlag(false), 1200);
       }).catch(async (error) => {
         const message = error instanceof Error ? error.message : '';
@@ -71,7 +114,7 @@ export const BuilderPage: React.FC = () => {
       });
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [isAr, page]);
+  }, [isAr]);
 
   const snapshotBeforeAi = () => {
     if (!page) return;
@@ -100,13 +143,13 @@ export const BuilderPage: React.FC = () => {
         if (pageId) {
           const found = await getPageById(pageId);
           if (active && found) {
-            setPage(found);
+            setPage(readDraft(found.id) || found);
             return;
           }
         }
         const existing = await listUserPages(user.id, locale);
         if (existing.length > 0 && active) {
-          setPage(existing[0]);
+          setPage(readDraft(existing[0].id) || existing[0]);
           if (!pageId) navigate(`/builder/${existing[0].id}`, { replace: true });
         } else {
           const created = await createNewPage(user.id, locale);
@@ -123,7 +166,7 @@ export const BuilderPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [pageId, user, locale, navigate]);
+  }, [pageId, user?.id, locale, navigate]);
 
   const applyUpdates = (updates: Partial<SiratyPage>) => {
     setPage((prev) => (prev ? { ...prev, ...updates } : prev));
@@ -133,11 +176,16 @@ export const BuilderPage: React.FC = () => {
 
   const handleSave = async () => {
     if (!page) return;
+    const snapshot = page;
+    const snapshotJson = JSON.stringify(snapshot);
     setSaving(true);
     setSaveError(null);
     try {
-      const saved = await savePage(page);
-      setPage(saved);
+      const saved = await savePage(snapshot);
+      if (JSON.stringify(pageRef.current) === snapshotJson) {
+        setPage(saved);
+        localStorage.removeItem(draftKey(saved.id));
+      }
       setSavedFlag(true);
       setTimeout(() => setSavedFlag(false), 2400);
     } catch (err) {
