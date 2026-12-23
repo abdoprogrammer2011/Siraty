@@ -42,6 +42,24 @@ export const AuthPage: React.FC = () => {
       setCallbackHandled(true);
       return;
     }
+    const hashAccessToken = hash?.get('access_token');
+    const hashRefreshToken = hash?.get('refresh_token');
+    if (hashAccessToken && hashRefreshToken) {
+      setCallbackHandled(true);
+      setSubmitting(true);
+      void authClient.auth.setSession({ access_token: hashAccessToken, refresh_token: hashRefreshToken })
+        .then(async ({ error }) => {
+          if (error) {
+            setError(isAr ? 'تعذر إكمال تأكيد البريد.' : 'Could not complete email confirmation.');
+            return;
+          }
+          await authClient.auth.refreshSession();
+          setInfo(isAr ? 'تم تأكيد البريد بنجاح.' : 'Email confirmed successfully.');
+          afterAuthRedirect();
+        })
+        .finally(() => setSubmitting(false));
+      return;
+    }
     if (code) {
       setCallbackHandled(true);
       setSubmitting(true);
