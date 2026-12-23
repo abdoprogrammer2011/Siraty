@@ -83,7 +83,16 @@ export async function generateWhatsAppCardDataUrl(
 
   const theme = getTheme(page.theme_id);
   const accent = page.accent_color || theme.canvasAccent;
-  const isAr = page.locale === 'ar';
+  const isAr = (page.language_mode === 'bilingual'
+    ? (page.default_locale || page.locale)
+    : page.language_mode === 'en'
+      ? 'en'
+      : 'ar') === 'ar';
+  const localeContent = page.translations?.[isAr ? 'ar' : 'en'];
+  const alternateContent = page.translations?.[isAr ? 'en' : 'ar'];
+  const displayName = localeContent?.display_name?.trim() || alternateContent?.display_name?.trim() || page.display_name;
+  const headline = localeContent?.headline?.trim() || alternateContent?.headline?.trim() || page.headline;
+  const location = localeContent?.location?.trim() || alternateContent?.location?.trim() || page.location;
   const fontFamily = isAr ? '"Cairo", "IBM Plex Sans Arabic", sans-serif' : '"Inter", sans-serif';
   const profileUrl = buildProfileUrl(page.username);
   const shortUrl = profileUrl.replace(/^https?:\/\//, '');
@@ -173,22 +182,23 @@ export async function generateWhatsAppCardDataUrl(
     const avR = 64;
     const avCx = isAr ? contentX - avR : contentX + avR;
     const avCy = pad + 116;
-    drawAvatar(ctx, avatarImg, avCx, avCy, avR, page.display_name, accent, fontFamily);
+    drawAvatar(ctx, avatarImg, avCx, avCy, avR, displayName, accent, fontFamily);
 
     // Name & headline
     ctx.fillStyle = theme.canvasTextPrimary;
     ctx.font = `800 50px ${fontFamily}`;
-    ctx.fillText(page.display_name.slice(0, 26), contentX, pad + 250);
+    const nameLines = wrapLines(ctx, displayName, 620, 2);
+    nameLines.forEach((line, index) => ctx.fillText(line, contentX, pad + 250 + index * 54));
 
     ctx.fillStyle = accent;
     ctx.font = `600 28px ${fontFamily}`;
-    const hLines = wrapLines(ctx, page.headline || '', 620, 2);
+    const hLines = wrapLines(ctx, headline || '', 620, 2);
     hLines.forEach((ln, i) => ctx.fillText(ln, contentX, pad + 300 + i * 38));
 
-    if (page.location) {
+    if (location) {
       ctx.fillStyle = theme.canvasTextSecondary;
       ctx.font = `500 24px ${fontFamily}`;
-      ctx.fillText(`📍 ${page.location}`, contentX, pad + 392);
+      ctx.fillText(location, contentX, pad + 392);
     }
 
     // URL pill
@@ -244,32 +254,34 @@ export async function generateWhatsAppCardDataUrl(
 
     // Avatar
     const avR = format === 'story' ? 116 : 92;
-    drawAvatar(ctx, avatarImg, centerX, y, avR, page.display_name, accent, fontFamily);
+    drawAvatar(ctx, avatarImg, centerX, y, avR, displayName, accent, fontFamily);
     y += avR + (format === 'story' ? 78 : 62);
 
     // Display Name
     ctx.fillStyle = theme.canvasTextPrimary;
     ctx.font = `800 ${format === 'story' ? 68 : 56}px ${fontFamily}`;
     ctx.textAlign = 'center';
-    ctx.fillText(page.display_name.slice(0, 26), centerX, y);
+    const nameLines = wrapLines(ctx, displayName, cardW - 120, 2);
+    nameLines.forEach((ln, index) => ctx.fillText(ln, centerX, y + index * (format === 'story' ? 58 : 48)));
+    y += nameLines.length > 1 ? (format === 'story' ? 58 : 48) : 0;
     y += format === 'story' ? 58 : 48;
 
     // Headline
     ctx.fillStyle = accent;
     ctx.font = `600 ${format === 'story' ? 36 : 30}px ${fontFamily}`;
-    const hLines = wrapLines(ctx, page.headline || '', cardW - 120, 2);
+    const hLines = wrapLines(ctx, headline || '', cardW - 120, 2);
     hLines.forEach((ln) => {
       ctx.fillText(ln, centerX, y);
       y += format === 'story' ? 48 : 40;
     });
 
     // Location & mode pill
-    if (page.location || page.availability) {
+    if (location || page.availability) {
       y += 12;
       ctx.fillStyle = theme.canvasTextSecondary;
       ctx.font = `500 ${format === 'story' ? 28 : 24}px ${fontFamily}`;
       ctx.fillText(
-        [page.location ? `📍 ${page.location}` : '', page.mode === 'cv' ? 'CV' : page.mode === 'bio' ? 'Bio Link' : 'Bio & CV']
+        [location || '', page.mode === 'cv' ? 'CV' : page.mode === 'bio' ? 'Bio Link' : 'Bio & CV']
           .filter(Boolean)
           .join('  •  '),
         centerX,
@@ -294,7 +306,7 @@ export async function generateWhatsAppCardDataUrl(
     ctx.fillStyle = theme.canvasTextSecondary;
     ctx.font = `600 ${format === 'story' ? 28 : 22}px ${fontFamily}`;
     ctx.fillText(
-      isAr ? 'امسح الكود أو افتح الرابط للتواصل 👇' : 'Scan QR or open link to connect 👇',
+      isAr ? 'امسح الكود أو افتح الرابط للتواصل' : 'Scan QR or open link to connect',
       centerX,
       qrY + qrSize + 58
     );

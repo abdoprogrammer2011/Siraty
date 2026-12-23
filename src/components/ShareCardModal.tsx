@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   MessageCircle,
   QrCode,
+  Share2,
   X,
 } from 'lucide-react';
 import { Locale, SiratyPage } from '../types/siraty';
@@ -33,7 +34,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
   const isAr = (locale ?? appLocale) === 'ar';
   const profileUrl = buildProfileUrl(page.username);
 
-  const [format, setFormat] = useState<ShareCardFormat>('square');
+  const [format, setFormat] = useState<ShareCardFormat>('landscape');
   const [cardDataUrl, setCardDataUrl] = useState<string>('');
   const [qrPreview, setQrPreview] = useState<string>('');
   const [cardError, setCardError] = useState(false);
@@ -107,6 +108,27 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
     }
   };
 
+  const handleShareCardImage = async () => {
+    if (!cardDataUrl) return;
+    try {
+      const response = await fetch(cardDataUrl);
+      const blob = await response.blob();
+      const file = new File([blob], `siraty-${page.username}.png`, { type: 'image/png' });
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({
+          title: page.display_name,
+          text: isAr ? 'صفحتك على سيرتي' : 'My Siraty profile',
+          files: [file],
+        });
+        void recordPageEvent(page.id, 'card_download', format).catch(() => undefined);
+        return;
+      }
+      handleDownloadCard();
+    } catch {
+      handleDownloadCard();
+    }
+  };
+
   const whatsappShareText = isAr
     ? `شوف صفحتي على سيرتي (روابطي + CV + البورتفوليو):\n${profileUrl}`
     : `Check out my Siraty page (Bio, CV & Portfolio):\n${profileUrl}`;
@@ -170,7 +192,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
               [
                 ['square', isAr ? 'مربع' : 'Square'],
                 ['story', isAr ? 'ستوري' : 'Status'],
-                ['landscape', isAr ? 'كارت عرضي' : 'Card'],
+                ['landscape', isAr ? 'واتساب 1.91:1' : 'WhatsApp 1.91:1'],
               ] as Array<[ShareCardFormat, string]>
             ).map(([fmt, label]) => (
               <button
@@ -206,6 +228,15 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleShareCardImage}
+            disabled={!cardDataUrl || generating}
+            className="col-span-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <span>{isAr ? 'مشاركة الصورة مباشرة' : 'Share image directly'}</span>
+          </button>
           <button
             type="button"
             onClick={handleDownloadCard}

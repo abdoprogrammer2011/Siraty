@@ -25,6 +25,47 @@ body {
   color: var(--ink-primary);
 }
 
+.public-profile-root,
+.public-profile-root * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.public-profile-root {
+  overflow-x: hidden;
+}
+
+.public-profile-root h1,
+.public-profile-root h2,
+.public-profile-root h3,
+.public-profile-root p,
+.public-profile-root a,
+.public-profile-root span {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (max-width: 767px) {
+  .public-profile-root {
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  .public-profile-screen {
+    max-width: 100%;
+  }
+
+  .public-profile-screen aside,
+  .public-profile-screen section,
+  .public-profile-screen article {
+    max-width: 100%;
+  }
+
+  .public-profile-root .no-print {
+    max-width: 100%;
+  }
+}
+
 html[dir="rtl"] body {
   font-family: "IBM Plex Sans Arabic", "Cairo", system-ui, sans-serif;
   line-height: 1.7;
