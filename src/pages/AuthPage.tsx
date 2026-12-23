@@ -52,12 +52,14 @@ export const AuthPage: React.FC = () => {
         const res = await signUp(email, password, fullName);
         if (res.error) {
           setError(res.error);
-        } else if (!isDemoMode) {
+        } else if (!isDemoMode && res.needsConfirmation) {
           setInfo(
             isAr
-              ? 'تم إنشاء حسابك! تفقد بريدك لتأكيد الحساب أو سجّل دخول مباشرة.'
-              : 'Account created! Check your email to confirm or sign in directly.'
+              ? 'افتح بريدك الإلكتروني واضغط على رابط تأكيد البريد، ثم سجّل دخولك.'
+              : 'Open your email and confirm your email address, then sign in.'
           );
+          setMode('signin');
+        } else if (!isDemoMode) {
           afterAuthRedirect();
         } else {
           afterAuthRedirect();

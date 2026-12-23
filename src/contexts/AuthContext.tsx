@@ -7,7 +7,7 @@ interface AuthContextValue {
   loading: boolean;
   isDemoMode: boolean;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error?: string }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
   signInDemo: (asAdmin?: boolean) => void;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error?: string }>;
@@ -187,7 +187,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async (email: string, password: string) => {
     if (supabase && isSupabaseConfigured) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) return { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
+      if (error) {
+        const message = `${error.message} ${error.code || ''}`.toLowerCase();
+        if (message.includes('email not confirmed') || message.includes('email_not_confirmed') || message.includes('not confirmed')) {
+          return { error: 'افتح بريدك الإلكتروني واضغط على رابط تأكيد البريد لإكمال تسجيل الدخول' };
+        }
+        return { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
+      }
       return {};
     }
 
@@ -215,7 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = async (email: string, password: string, fullName: string) => {
     if (supabase && isSupabaseConfigured) {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -224,7 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
       });
       if (error) return { error: 'تعذر إنشاء الحساب حاليًا. تحقق من بياناتك وحاول مرة أخرى' };
-      return {};
+      return { needsConfirmation: !data.session };
     }
 
     if (!import.meta.env.DEV) {
