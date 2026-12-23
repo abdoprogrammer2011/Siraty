@@ -18,6 +18,10 @@
   ],
   "rewrites": [
     {
+      "source": "/google0ffd811308e54552.html",
+      "destination": "/google0ffd811308e54552.html"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },
