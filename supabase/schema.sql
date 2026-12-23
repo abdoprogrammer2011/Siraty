@@ -730,6 +730,7 @@ create index if not exists idx_wallet_pass_requests_cooldown on public.wallet_pa
 alter table public.wallet_pass_requests enable row level security;
 
 drop function if exists public.consume_ai_parse(uuid);
+drop function if exists public.consume_ai_parse(uuid, text);
 create function public.consume_ai_parse(p_user_id uuid, p_idempotency_key text)
 returns jsonb
 language plpgsql
