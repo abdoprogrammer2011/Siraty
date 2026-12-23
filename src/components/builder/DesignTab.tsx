@@ -18,6 +18,7 @@ import {
   resolveDesignConfig,
 } from '../../types/siraty';
 import { useI18n } from '../../lib/i18n';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface DesignTabProps {
   page: SiratyPage;
@@ -38,6 +39,8 @@ const ACCENT_SWATCHES = [
 export const DesignTab: React.FC<DesignTabProps> = ({ page, onChange }) => {
   const { locale } = useI18n();
   const isAr = locale === 'ar';
+  const { user } = useAuth();
+  const isPro = user?.plan === 'pro';
   const cfg = resolveDesignConfig(page.design_config);
 
   const patchDesign = (patch: Partial<DesignConfig>) => {
@@ -48,6 +51,13 @@ export const DesignTab: React.FC<DesignTabProps> = ({ page, onChange }) => {
     <div className="space-y-6 pb-6">
       {/* 12 Curated Themes */}
       <section className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+        {THEMES.some((theme) => theme.isPro) && user?.plan !== 'pro' && (
+          <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+            {isAr
+              ? 'بعض التصاميم مخصصة لـ Pro. طوّر اشتراكك للوصول إليها أو عدّل اختيارك.'
+              : 'Some themes are for Pro. Upgrade to unlock them or choose a free theme.'}
+          </div>
+        )}
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-xs font-extrabold text-slate-900">
             {isAr ? `الثيمات والتصميمات (${THEMES.length} شكل)` : `Curated Themes (${THEMES.length})`}
@@ -63,12 +73,16 @@ export const DesignTab: React.FC<DesignTabProps> = ({ page, onChange }) => {
               <button
                 key={theme.id}
                 type="button"
-                onClick={() => onChange({ theme_id: theme.id, accent_color: null, design_config: { ...cfg, custom_bg: null } })}
+                onClick={() => {
+                  if (theme.isPro && !isPro) return;
+                  onChange({ theme_id: theme.id, accent_color: null, design_config: { ...cfg, custom_bg: null } });
+                }}
+                disabled={theme.isPro && !isPro}
                 className={`relative flex items-center gap-2.5 rounded-xl border p-2.5 text-start transition-all ${
                   active
                     ? 'border-emerald-600 bg-white ring-2 ring-emerald-200 shadow-sm'
                     : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
+                } ${theme.isPro && !isPro ? 'opacity-60' : ''}`}
               >
                 <span
                   className="h-9 w-9 shrink-0 rounded-lg shadow-inner border border-black/10"

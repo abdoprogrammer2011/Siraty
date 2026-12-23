@@ -5,6 +5,7 @@ import { useI18n } from '../../lib/i18n';
 import { uploadAvatarImage } from '../../lib/supabase';
 import { checkUsernameAvailable } from '../../lib/dataService';
 import { getPublicSiteUrl } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface InfoTabProps {
   page: SiratyPage;
@@ -18,6 +19,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'ok' | 'taken' | 'error'>('idle');
+  const { user } = useAuth();
   const publicHost = (() => {
     try { return new URL(getPublicSiteUrl()).host; } catch { return 'siraty.app'; }
   })();
@@ -436,7 +438,11 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
           <input
             type="checkbox"
             checked={page.hide_watermark}
-            onChange={(e) => onChange({ hide_watermark: e.target.checked })}
+            onChange={(e) => {
+              if (e.target.checked && user?.plan !== 'pro') return;
+              onChange({ hide_watermark: e.target.checked });
+            }}
+            disabled={user?.plan !== 'pro'}
             className="h-4 w-4 accent-emerald-600"
           />
         </label>

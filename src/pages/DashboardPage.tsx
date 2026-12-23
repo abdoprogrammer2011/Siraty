@@ -750,12 +750,26 @@ export const DashboardPage: React.FC = () => {
 
                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
                   {payMethod === 'instapay' ? (
-                    <p>
-                      {isAr ? 'حوّل المبلغ إلى: ' : 'Send to: '}
-                      <strong dir="ltr" className="font-mono text-slate-900">01024389927</strong>
-                      <span className="mx-1">أو</span>
-                      <strong dir="ltr" className="font-mono text-slate-900">abdelrahman-ellathy@instapay</strong>
-                    </p>
+                    <div className="space-y-2">
+                      <p>
+                        {isAr ? 'حوّل المبلغ إلى: ' : 'Send to: '}
+                        <strong dir="ltr" className="font-mono text-slate-900">01024389927</strong>
+                        <span className="mx-1">أو</span>
+                        <strong dir="ltr" className="font-mono text-slate-900">abdelrahman-ellathy@instapay</strong>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const amount = planCycle === 'monthly' ? 79 : 699;
+                          const link = `https://ipn.eg/S/abdelrahman-ellathy/instapay?amount=${amount}`;
+                          window.open(link, '_blank', 'noopener,noreferrer');
+                        }}
+                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-violet-700 text-xs font-bold text-white"
+                      >
+                        {isAr ? `اضغط لفتح InstaPay ودفع ${planCycle === 'monthly' ? '79 ج.م شهريًا' : '699 ج.م سنويًا'}` : `Open InstaPay to pay ${planCycle === 'monthly' ? 'EGP 79 monthly' : 'EGP 699 annually'}`}
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   ) : (
                     <p>
                       {isAr ? 'حوّل المبلغ إلى رقم: ' : 'Send to number: '}
