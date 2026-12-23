@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, FileUp, Loader2, Sparkles, Wand2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileUp, Loader2, Sparkles, Wand2, X } from 'lucide-react';
 import { PageMode, SiratyPage } from '../../types/siraty';
 import { useI18n } from '../../lib/i18n';
 import { parseCvWithAI, readFileTextIfPlain } from '../../lib/aiParser';
@@ -81,6 +81,7 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
+  const [pendingUpdates, setPendingUpdates] = useState<Partial<SiratyPage> | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
@@ -155,13 +156,8 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
       if (parsed.projects && parsed.projects.length > 0) updates.projects = parsed.projects;
       if (parsed.certifications && parsed.certifications.length > 0) updates.certifications = parsed.certifications;
 
-      onApply(updates);
-
-      setResultMsg(
-        isAr
-          ? 'تم تجهيز صفحتك. راجع المعاينة ثم احفظ تغييراتك.'
-          : 'Your page is ready. Review the preview and save your changes.'
-      );
+      setPendingUpdates(updates);
+      setResultMsg(isAr ? 'تم تجهيز النتائج. راجعها قبل التطبيق.' : 'Extraction ready. Review it before applying.');
     } catch (err) {
       setError(err instanceof Error ? err.message : isAr ? 'حدث خطأ أثناء التحليل' : 'Failed to parse CV');
     } finally {
@@ -303,6 +299,40 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
           </>
         )}
       </button>
+      {pendingUpdates && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+          <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">{isAr ? 'راجع البيانات المستخرجة' : 'Review extracted data'}</h2>
+                <p className="mt-1 text-xs text-slate-500">{isAr ? 'لن تتغير الصفحة حتى تؤكد التطبيق.' : 'The page will not change until you confirm.'}</p>
+              </div>
+              <button type="button" onClick={() => setPendingUpdates(null)} className="rounded-full p-2 hover:bg-slate-100" aria-label="Close"><X className="h-5 w-5" /></button>
+            </div>
+            <dl className="mt-4 grid gap-2 text-xs">
+              {[
+                ['display_name', isAr ? 'الاسم' : 'Name'],
+                ['headline', isAr ? 'المسمى' : 'Headline'],
+                ['bio', isAr ? 'نبذة' : 'Bio'],
+                ['location', isAr ? 'الموقع' : 'Location'],
+              ].map(([key, label]) => (
+                <div key={key} className="grid grid-cols-[90px_minmax(0,1fr)] gap-2 rounded-lg border border-slate-200 p-2">
+                  <dt className="font-bold text-slate-600">{label}</dt>
+                  <dd className="break-words text-slate-900">{String(pendingUpdates[key as keyof SiratyPage] ?? '') || '—'}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setPendingUpdates(null)} className="min-h-11 flex-1 rounded-xl border border-slate-300 text-sm font-bold">{isAr ? 'إلغاء' : 'Cancel'}</button>
+              <button type="button" onClick={() => {
+                onApply(pendingUpdates);
+                setPendingUpdates(null);
+                setResultMsg(isAr ? 'تم تطبيق البيانات المستخرجة.' : 'Extracted data applied.');
+              }} className="min-h-11 flex-1 rounded-xl bg-emerald-700 text-sm font-bold text-white">{isAr ? 'تطبيق' : 'Apply'}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

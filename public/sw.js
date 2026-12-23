@@ -1,4 +1,4 @@
-const CACHE = 'siraty-shell-v2';
+const CACHE = 'siraty-shell-v3';
 const CORE = ['/'];
 
 self.addEventListener('install', (event) => {
@@ -23,6 +23,7 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(request.url);
   if (requestUrl.origin !== self.location.origin) return;
+  if (request.mode === 'navigate') return;
   if (
     requestUrl.pathname === '/auth' ||
     requestUrl.pathname.startsWith('/auth/') ||

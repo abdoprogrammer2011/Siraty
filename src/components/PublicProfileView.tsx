@@ -1009,6 +1009,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           </a>
         </footer>
       )}
+      <p className="no-print mx-auto mt-2 max-w-[1200px] text-center text-[10px] opacity-70" dir="ltr" style={{ color: theme.textSecondary }}>
+        Updated: {page.updated_at || '—'}
+      </p>
 
       {fallbackAction && (
         <div className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="presentation">

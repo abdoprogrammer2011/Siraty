@@ -9,6 +9,55 @@ import {
   ProjectItem,
 } from '../types/siraty';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { z } from 'zod';
+
+const parsedProfileSchema = z.object({
+  display_name: z.string().max(120).optional(),
+  headline: z.string().max(300).optional(),
+  bio: z.string().max(3000).optional(),
+  location: z.string().max(300).optional(),
+  availability: z.string().max(300).optional(),
+  email: z.string().max(254).optional(),
+  phone: z.string().max(50).optional(),
+  whatsapp: z.string().max(50).optional(),
+  website: z.string().max(1000).optional(),
+  links: z.array(z.object({
+    platform: z.string().max(40),
+    label: z.string().max(120),
+    url: z.string().max(1000),
+  })).max(100).optional(),
+  experiences: z.array(z.object({
+    role: z.string().max(200),
+    company: z.string().max(200),
+    period: z.string().max(80),
+    description: z.string().max(3000),
+  })).max(100).optional(),
+  education: z.array(z.object({
+    degree: z.string().max(200),
+    school: z.string().max(200),
+    period: z.string().max(80),
+  })).max(100).optional(),
+  skills: z.array(z.string().max(100)).max(100).optional(),
+  languages: z.array(z.object({
+    name: z.string().max(100),
+    level: z.string().max(100),
+  })).max(100).optional(),
+  projects: z.array(z.object({
+    title: z.string().max(200),
+    description: z.string().max(3000),
+    url: z.string().max(1000),
+    tags: z.array(z.string().max(80)).max(30),
+  })).max(100).optional(),
+  certifications: z.array(z.object({
+    title: z.string().max(200),
+    issuer: z.string().max(200),
+    year: z.string().max(20),
+  })).max(100).optional(),
+}).strict();
+
+const suspiciousText = (value: string) =>
+  /^[\s\p{P}\p{S}]*$/u.test(value) ||
+  /^(سيب|ليس|صف الأول|first grade)$/iu.test(value.trim());
 
 export interface ParsedProfileData {
   display_name?: string;
@@ -403,7 +452,15 @@ export async function parseCvWithAI(options: {
     const { data, error } = await supabase.functions.invoke('parse-cv', { body });
     if (error) throw new Error(error.message || 'CV analysis failed');
     if (!data?.data) throw new Error('The CV analysis service returned an invalid response');
-    return normalizeParsedResult(data.data, 'supabase-edge');
+    const validation = parsedProfileSchema.safeParse(data.data);
+    if (!validation.success) throw new Error('The CV analysis response did not match the required format');
+    const safeData = validation.data;
+    for (const [field, value] of Object.entries(safeData)) {
+      if (typeof value === 'string' && suspiciousText(value)) {
+        throw new Error(`The CV analysis returned invalid data for ${field}`);
+      }
+    }
+    return normalizeParsedResult(safeData as unknown as Record<string, unknown>, 'supabase-edge');
   }
 
   // Smart bilingual deterministic parser for local preview mode.

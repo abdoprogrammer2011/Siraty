@@ -4,6 +4,7 @@
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { z } from 'npm:zod@3.23.8';
 
 const allowedOrigins = new Set(
   (Deno.env.get('ALLOWED_APP_ORIGINS') || '')
@@ -222,6 +223,39 @@ function isValidParsedProfile(value: unknown): value is Record<string, unknown> 
   return true;
 }
 
+const strictParsedProfileSchema = z.object({
+  display_name: z.string().max(120).optional(),
+  headline: z.string().max(300).optional(),
+  bio: z.string().max(3000).optional(),
+  location: z.string().max(300).optional(),
+  availability: z.string().max(300).optional(),
+  email: z.string().max(254).optional(),
+  phone: z.string().max(50).optional(),
+  whatsapp: z.string().max(50).optional(),
+  website: z.string().max(1000).optional(),
+  links: z.array(z.object({
+    platform: z.string().max(40),
+    label: z.string().max(120),
+    url: z.string().max(1000),
+  })).max(100).optional(),
+  experiences: z.array(z.object({
+    role: z.string(), company: z.string(), period: z.string(), description: z.string(),
+  })).max(100).optional(),
+  education: z.array(z.object({
+    degree: z.string(), school: z.string(), period: z.string(),
+  })).max(100).optional(),
+  skills: z.array(z.string().max(100)).max(100).optional(),
+  languages: z.array(z.object({
+    name: z.string(), level: z.string(),
+  })).max(100).optional(),
+  projects: z.array(z.object({
+    title: z.string(), description: z.string(), url: z.string(), tags: z.array(z.string()),
+  })).max(100).optional(),
+  certifications: z.array(z.object({
+    title: z.string(), issuer: z.string(), year: z.string(),
+  })).max(100).optional(),
+}).strict();
+
 function sanitizeParsedProfile(value: Record<string, unknown>): Record<string, unknown> {
   const output: Record<string, unknown> = {};
   for (const field of STRING_FIELDS) {
@@ -403,10 +437,11 @@ serve(async (req) => {
       const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (typeof rawText !== 'string') throw new Error('Missing model output');
       const parsed = JSON.parse(rawText);
-      if (!isValidParsedProfile(parsed)) {
+      const validated = strictParsedProfileSchema.safeParse(parsed);
+      if (!validated.success || !isValidParsedProfile(validated.data)) {
         throw new Error('Invalid model output');
       }
-      return jsonResponse(req, 200, { data: sanitizeParsedProfile(parsed) });
+      return jsonResponse(req, 200, { data: sanitizeParsedProfile(validated.data) });
     } catch {
       return jsonResponse(req, 502, { error: 'CV analysis returned an invalid response' });
     }

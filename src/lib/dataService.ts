@@ -194,9 +194,11 @@ export async function getPublicPageByUsername(username: string): Promise<SiratyP
       .select('*')
       .eq('username', clean)
       .eq('is_published', true)
-      .maybeSingle();
+      .limit(2);
     if (error) throw error;
-    return (data as SiratyPage) ?? null;
+    if (!data || data.length === 0) return null;
+    if (data.length > 1) throw new Error('Multiple public pages use this address');
+    return data[0] as SiratyPage;
   }
 
   const local = ensureLocalPagesSeeded().find((p) => p.username.toLowerCase() === clean && p.is_published);

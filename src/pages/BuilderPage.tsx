@@ -249,6 +249,9 @@ export const BuilderPage: React.FC = () => {
             <p dir="ltr" className="min-w-0 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-mono text-slate-700">
               {publicHost}/{page.username}
             </p>
+            <p dir="ltr" className="hidden truncate text-[10px] text-slate-500 xl:block">
+              updated_at: {page.updated_at || '—'}
+            </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
