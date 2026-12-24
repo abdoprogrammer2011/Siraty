@@ -609,6 +609,7 @@ serve(async (req: Request) => {
     const slug = typeof page.username === 'string' ? page.username.trim() : '';
     if (!slug) throw new WalletFlowError('Profile URL is not available', 'profile.payload', 500);
     const canonicalUrl = `${PUBLIC_ORIGIN}/${encodeURIComponent(slug)}`;
+    const headline = cleanText(page.headline, 120);
     const objectId = `${WALLET_ISSUER_ID}.siraty.${pageId.slice(0, 8)}`;
     context = { objectId, classId: FIXED_GENERIC_CLASS_ID };
     validateWalletIds(objectId, FIXED_GENERIC_CLASS_ID);
@@ -635,7 +636,9 @@ serve(async (req: Request) => {
       },
       cardTitle: { defaultValue: { language: 'en-US', value: 'Siraty Card' } },
       header: { defaultValue: { language: 'en-US', value: cleanText(page.display_name, 80) || 'Siraty' } },
-      subheader: { defaultValue: { language: 'en-US', value: cleanText(page.headline, 120) } },
+      ...(headline
+        ? { subheader: { defaultValue: { language: 'en-US', value: headline } } }
+        : {}),
       textModulesData: [
         { id: 'profile', header: 'Profile', body: canonicalUrl.slice(0, 512) },
         page.location ? { id: 'location', header: 'Location', body: cleanText(page.location, 80) } : null,
