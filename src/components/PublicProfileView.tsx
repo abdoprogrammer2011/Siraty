@@ -55,6 +55,20 @@ const imageUrl = (value: string | undefined): string | null => {
   return null;
 };
 
+const linkDestination = (value: string): string => {
+  const href = safeHref(value);
+  if (!href) return '';
+  try {
+    const url = new URL(href);
+    if (url.hostname) {
+      return `${url.hostname.replace(/^www\./i, '')}${url.pathname === '/' ? '' : url.pathname}`;
+    }
+    return url.href.replace(/^(mailto:|tel:)/i, '');
+  } catch {
+    return href;
+  }
+};
+
 const getDefaultProfileView = (page: SiratyPage): 'bio' | 'cv' =>
   page.mode === 'cv'
     ? 'cv'
@@ -385,26 +399,24 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         />
       )}
 
-      <div className="public-profile-screen relative mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-5 px-0">
-        <aside className="w-full min-w-0">
-          <section className="overflow-hidden rounded-[2rem] border shadow-xl" style={cardStyle}>
+      <div className="public-profile-screen relative mx-auto flex w-full min-w-0 max-w-[1440px] flex-col gap-5 px-0 lg:grid lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:items-start lg:gap-6 xl:gap-8">
+        <aside className="w-full min-w-0 lg:self-start">
+          <section className="overflow-hidden rounded-3xl border shadow-sm" style={cardStyle}>
             <div
-              className="relative h-36 overflow-hidden bg-cover bg-center sm:h-48"
+              className="relative h-32 overflow-hidden bg-cover bg-center sm:h-40 lg:h-32"
               style={{
                 backgroundImage: imageUrl(page.cover_url)
-                  ? `linear-gradient(180deg, transparent, rgba(0,0,0,.24)), url("${imageUrl(page.cover_url)}")`
-                  : `linear-gradient(135deg, ${theme.canvasBgStart}, ${accent})`,
+                  ? `linear-gradient(180deg, transparent, rgba(0,0,0,.2)), url("${imageUrl(page.cover_url)}")`
+                  : undefined,
+                backgroundColor: imageUrl(page.cover_url) ? undefined : theme.isDark ? theme.canvasBgStart : accent,
               }}
             >
-              {!imageUrl(page.cover_url) && (
-                <div className="siraty-pattern-dots-dark absolute inset-0 opacity-20" aria-hidden="true" />
-              )}
             </div>
 
-            <div className="min-w-0 px-4 pb-6 sm:px-8 sm:pb-8">
+            <div className="min-w-0 px-4 pb-5 sm:px-6 sm:pb-6">
               <div className="-mt-14 flex min-w-0 flex-col items-center text-center">
                 <div
-                  className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full border-[5px] text-2xl font-semibold shadow-lg"
+                  className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 text-2xl font-semibold shadow-sm"
                   style={{ background: theme.chipBg, borderColor: theme.cardBg, color: accent }}
                 >
                   {imageUrl(page.avatar_url) ? (
@@ -453,13 +465,13 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
               <div className="mx-auto mt-4 max-w-3xl text-center">
                 <div className="flex items-start justify-center gap-2">
-                  <h1 className="min-w-0 break-words text-2xl font-bold leading-snug sm:text-4xl">{displayName}</h1>
+                  <h1 className="min-w-0 break-words text-2xl font-semibold leading-snug sm:text-3xl">{displayName}</h1>
                   {page.design_config?.show_verified_badge !== false && (
                     <BadgeCheck className="mt-1 h-5 w-5 shrink-0" style={{ color: accent }} aria-label="Verified" />
                   )}
                 </div>
                 {headline && (
-                  <p className="mt-2 max-w-full break-words text-sm font-semibold leading-6 sm:text-base" style={{ color: accent }}>
+                  <p className="mt-2 max-w-full break-words text-sm leading-6 sm:text-base" style={{ color: theme.textSecondary }}>
                     {headline}
                   </p>
                 )}
@@ -494,9 +506,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     ))}
                   </div>
                 )}
-                <div className="mx-auto mt-4 flex w-fit flex-wrap items-center justify-center gap-4 rounded-full border px-4 py-2 text-xs" style={{ borderColor: theme.cardBorder, color: theme.textSecondary, background: theme.isDark ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.55)' }}>
-                  <span><strong className="me-1 text-sm" style={{ color: theme.textPrimary }}>{page.views_count.toLocaleString(isAr ? 'ar-EG' : 'en-EG')}</strong>{isAr ? 'زيارة' : 'views'}</span>
-                  <span><strong className="me-1 text-sm" style={{ color: theme.textPrimary }}>{page.clicks_count.toLocaleString(isAr ? 'ar-EG' : 'en-EG')}</strong>{isAr ? 'نقرة رابط' : 'link clicks'}</span>
+                <div className="mx-auto mt-4 flex w-fit flex-wrap items-center justify-center gap-5 border-y py-2.5 text-xs" style={{ borderColor: theme.cardBorder, color: theme.textSecondary }}>
+                  <span><strong className="me-1 text-sm tabular-nums" style={{ color: theme.textPrimary }}>{page.views_count.toLocaleString(isAr ? 'ar-EG' : 'en-EG')}</strong>{isAr ? 'زيارة' : 'views'}</span>
+                  <span><strong className="me-1 text-sm tabular-nums" style={{ color: theme.textPrimary }}>{page.clicks_count.toLocaleString(isAr ? 'ar-EG' : 'en-EG')}</strong>{isAr ? 'نقرة رابط' : 'link clicks'}</span>
                 </div>
               </div>
 
@@ -507,7 +519,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={onWhatsApp}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors hover:opacity-90"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors hover:opacity-90"
                     style={{ background: '#12805c' }}
                   >
                     <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -557,7 +569,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               </div>
 
               {enabledLinks.length > 0 && (
-                <nav className="mt-5 flex flex-wrap justify-center gap-2 border-t pt-4" style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'روابط التواصل' : 'Social links'}>
+                <nav className="mt-4 flex flex-wrap justify-center gap-2 border-t pt-4" style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'روابط التواصل' : 'Social links'}>
                   {enabledLinks.slice(0, 8).map((link) => (
                     <a
                       key={link.id}
@@ -619,11 +631,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           </section>
         </aside>
 
-        <section className="min-w-0 w-full space-y-4">
+        <section className="min-w-0 w-full space-y-4 lg:pt-1">
           {profileTabs.length > 1 && (
             <nav
-              className="mx-auto flex w-full max-w-2xl rounded-full border p-1.5 backdrop-blur-md"
-              style={{ background: theme.isDark ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.72)', borderColor: theme.cardBorder }}
+              className="flex w-fit max-w-full rounded-2xl border p-1"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
               aria-label={isAr ? 'أقسام الصفحة' : 'Profile sections'}
               role="tablist"
             >
@@ -634,7 +646,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   role="tab"
                   aria-selected={view === tab.id}
                   onClick={() => setView(tab.id)}
-                  className="min-h-11 flex-1 rounded-full px-3 text-xs font-semibold transition-colors sm:text-sm"
+                  className="min-h-10 min-w-24 flex-1 rounded-xl px-4 text-xs font-semibold transition-colors sm:min-w-28 sm:text-sm"
                   style={view === tab.id ? { background: accent, color: theme.accentText } : { color: theme.textSecondary }}
                 >
                   {tab.label}
@@ -643,7 +655,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             </nav>
           )}
 
-          <article className="min-w-0 w-full overflow-hidden rounded-3xl border p-3 shadow-lg sm:p-6 lg:p-7" style={cardStyle}>
+          <article className="min-w-0 w-full overflow-hidden rounded-3xl border p-4 shadow-sm sm:p-6 lg:p-7" style={cardStyle}>
             {view === 'bio' ? (
               <section aria-label={isAr ? 'الروابط' : 'Links'}>
                 <div className="mb-5 flex items-center justify-between gap-3">
@@ -669,9 +681,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
                 {enabledLinks.length > 0 ? (
                   <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                    {enabledLinks.map((link, index) => {
+                    {enabledLinks.map((link) => {
                       const meta = PLATFORM_META[link.platform];
-                      const highlighted = Boolean(link.highlight) || index === 0;
+                      const highlighted = Boolean(link.highlight);
                       return (
                         <a
                           key={link.id}
@@ -679,31 +691,34 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => onLinkClick(link.id, link.platform)}
-                          className={`group flex min-h-[84px] items-center gap-3 rounded-2xl border p-4 transition-colors hover:opacity-85 ${
+                          className={`group flex min-h-24 min-w-0 items-center gap-3 rounded-2xl border p-4 transition-colors hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${
                             highlighted ? 'sm:col-span-2' : ''
                           }`}
                           style={{
-                            background: highlighted ? accent : theme.isDark ? 'rgba(255,255,255,0.04)' : '#fff',
-                            color: highlighted ? theme.accentText : theme.textPrimary,
+                            background: highlighted ? theme.chipBg : theme.isDark ? 'rgba(255,255,255,0.03)' : '#fff',
+                            color: theme.textPrimary,
                             borderColor: highlighted ? accent : theme.cardBorder,
                           }}
                         >
                           <span
                             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
                             style={{
-                              background: highlighted ? 'rgba(255,255,255,0.18)' : `${meta?.color || accent}1A`,
-                              color: highlighted ? theme.accentText : meta?.color || accent,
+                              background: `${meta?.color || accent}1A`,
+                              color: meta?.color || accent,
                             }}
                           >
                             <PlatformIcon platform={link.platform} className="h-5 w-5" />
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-semibold">{localized(currentTranslations?.links?.[link.id]?.label, alternativeTranslations?.links?.[link.id]?.label, link.label)}</span>
+                            <span dir="ltr" className="mt-1 block truncate text-start text-xs" style={{ color: theme.textSecondary }} title={linkDestination(link.url)}>
+                              {linkDestination(link.url)}
+                            </span>
                             {localized(currentTranslations?.links?.[link.id]?.subtitle, alternativeTranslations?.links?.[link.id]?.subtitle, link.subtitle || '') && (
-                              <span className="mt-1 block truncate text-xs opacity-75">{localized(currentTranslations?.links?.[link.id]?.subtitle, alternativeTranslations?.links?.[link.id]?.subtitle, link.subtitle || '')}</span>
+                              <span className="mt-1 block truncate text-xs" style={{ color: theme.textSecondary }}>{localized(currentTranslations?.links?.[link.id]?.subtitle, alternativeTranslations?.links?.[link.id]?.subtitle, link.subtitle || '')}</span>
                             )}
                           </span>
-                          <ArrowUpRight className="h-4 w-4 shrink-0 opacity-65" aria-hidden="true" />
+                          <ArrowUpRight className="h-4 w-4 shrink-0" style={{ color: theme.textSecondary }} aria-hidden="true" />
                         </a>
                       );
                     })}
