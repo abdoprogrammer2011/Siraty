@@ -78,7 +78,7 @@ export const DesignTab: React.FC<DesignTabProps> = ({ page, onChange }) => {
                   onChange({ theme_id: theme.id, accent_color: null, design_config: { ...cfg, custom_bg: null } });
                 }}
                 disabled={theme.isPro && !isPro}
-                className={`relative flex items-center gap-2.5 rounded-xl border p-2.5 text-start transition-all ${
+                className={`relative flex items-center gap-2.5 rounded-xl border p-2.5 text-start transition-colors ${
                   active
                     ? 'border-emerald-600 bg-white ring-2 ring-emerald-200 shadow-sm'
                     : 'border-slate-200 bg-white hover:border-slate-300'
@@ -127,7 +127,7 @@ export const DesignTab: React.FC<DesignTabProps> = ({ page, onChange }) => {
                 type="button"
                 aria-label={c}
                 onClick={() => onChange({ accent_color: c })}
-                className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
+                className={`h-7 w-7 rounded-full border-2 transition-colors ${
                   page.accent_color === c ? 'border-slate-900 scale-110 ring-2 ring-slate-200' : 'border-white shadow'
                 }`}
                 style={{ backgroundColor: c }}

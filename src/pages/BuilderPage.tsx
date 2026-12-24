@@ -6,7 +6,6 @@ import {
   ExternalLink,
   FileText,
   Link2,
-  Loader2,
   LogOut,
   Monitor,
   Palette,
@@ -50,6 +49,7 @@ export const BuilderPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<EditorTabId>('ai');
   const [previewDevice, setPreviewDevice] = useState<'mobile' | 'desktop'>('mobile');
+  const [wideEditor, setWideEditor] = useState(false);
   const [mobilePane, setMobilePane] = useState<'editor' | 'preview'>('editor');
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
@@ -57,6 +57,14 @@ export const BuilderPage: React.FC = () => {
   const [moreOpen, setMoreOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [previewLocale, setPreviewLocale] = useState<'ar' | 'en'>('ar');
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1280px)');
+    const update = () => setWideEditor(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (page) setPreviewLocale((page.default_locale || page.locale || 'ar') as 'ar' | 'en');
@@ -261,15 +269,41 @@ export const BuilderPage: React.FC = () => {
     { id: 'share', label: t.tabShare, icon: QrCode },
   ];
 
+  const activeTabIndex = Math.max(0, tabs.findIndex((item) => item.id === tab));
+  const activeTab = tabs[activeTabIndex];
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const currentIndex = tabs.findIndex((item) => item.id === tab);
+    const nextKey = wideEditor ? 'ArrowDown' : isRTL ? 'ArrowLeft' : 'ArrowRight';
+    const previousKey = wideEditor ? 'ArrowUp' : isRTL ? 'ArrowRight' : 'ArrowLeft';
+    let nextIndex: number | null = null;
+
+    if (event.key === nextKey) nextIndex = (currentIndex + 1) % tabs.length;
+    if (event.key === previousKey) nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    setTab(nextTab.id);
+    requestAnimationFrame(() => document.getElementById(`builder-tab-${nextTab.id}`)?.focus());
+  };
+
+  const saveLabel = saving
+    ? isAr ? 'جارٍ الحفظ' : 'Saving'
+    : savedFlag
+      ? isAr ? 'تم الحفظ' : 'Saved'
+      : isAr ? 'تعديلات غير محفوظة' : 'Unsaved changes';
+
   return (
-    <div className="builder-shell flex min-h-[100dvh] flex-col overflow-hidden" dir={isRTL ? 'rtl' : 'ltr'}>
-      {/* Studio Top Bar */}
-      <div className="builder-header sticky top-0 z-30 h-14 shrink-0 border-b border-slate-200/80 bg-white/95 px-2.5 backdrop-blur-md sm:px-4">
-        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
+    <div className="builder-shell flex min-h-[100dvh] flex-col overflow-x-clip" dir={isRTL ? 'rtl' : 'ltr'}>
+      <header className="builder-header sticky top-0 z-30 shrink-0">
+        <div className="mx-auto max-w-[1600px] px-3 sm:px-5">
+          <div className="builder-topline flex h-14 items-center justify-between gap-3 sm:h-16">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <Link
               to="/dashboard"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 sm:w-auto sm:px-2.5"
+              className="builder-back inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 sm:w-auto sm:px-3"
               aria-label={isAr ? 'العودة للوحة التحكم' : 'Back to dashboard'}
             >
               <BackArrow className="h-4 w-4" aria-hidden="true" />
@@ -279,53 +313,44 @@ export const BuilderPage: React.FC = () => {
               type="button"
               dir="ltr"
               onClick={() => navigator.clipboard.writeText(`${publicHost}/${page.username}`)}
-              title={isAr ? 'نسخ الرابط' : 'Copy page URL'}
-              className="min-w-0 max-w-[180px] flex-1 truncate rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-mono text-slate-700 hover:bg-white sm:max-w-[260px]"
+              title={isAr ? 'نسخ رابط الصفحة' : 'Copy profile link'}
+              aria-label={isAr ? `نسخ رابط صفحة ${page.display_name}` : `Copy ${page.display_name}'s profile link`}
+              className="builder-page-link flex min-w-0 max-w-[300px] flex-1 flex-col items-start truncate rounded-xl px-2.5 py-1 text-start transition-colors hover:bg-slate-100"
             >
-              {publicHost}/{page.username}
+              <span className="hidden max-w-full truncate text-xs font-semibold text-slate-800 sm:block">
+                {isAr ? 'استوديو سيرتي' : 'Siraty Studio'}
+              </span>
+              <span className="max-w-full truncate font-mono text-[11px] text-slate-500">
+                {publicHost}/{page.username}
+              </span>
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <div className="hidden items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 sm:flex">
-              <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-bold ${previewDevice === 'mobile' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
-                <Smartphone className="h-3.5 w-3.5" /> {t.previewMobile}
-              </button>
-              <button type="button" onClick={() => setPreviewDevice('desktop')} aria-pressed={previewDevice === 'desktop'} className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-bold ${previewDevice === 'desktop' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
-                <Monitor className="h-3.5 w-3.5" /> {t.previewDesktop}
-              </button>
-            </div>
-            <a
-              href={`/${page.username}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>{t.viewPage}</span>
-            </a>
-
+          <div className="flex shrink-0 items-center gap-2">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setMoreOpen((open) => !open)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                aria-expanded={moreOpen}
+                aria-haspopup="true"
+                aria-controls="builder-more-menu"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
                 aria-label={isAr ? 'المزيد' : 'More'}
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
               {moreOpen && (
-                <div dir={isAr ? 'rtl' : 'ltr'} className="absolute end-0 top-11 z-50 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                <div id="builder-more-menu" dir={isRTL ? 'rtl' : 'ltr'} className="glass-flyout absolute end-0 top-[calc(100%+8px)] z-50 w-56 rounded-2xl p-1.5 shadow-xl">
                   {page && localStorage.getItem(`siraty-ai-snapshot-${page.id}`) && (
-                    <button type="button" onClick={() => { restoreAiSnapshot(); setMoreOpen(false); }} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <button type="button" onClick={() => { restoreAiSnapshot(); setMoreOpen(false); }} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-100">
                       <Sparkles className="h-3.5 w-3.5" /> {isAr ? 'استعادة نسخة AI' : 'Restore AI snapshot'}
                     </button>
                   )}
-                  <Link to="/dashboard" onClick={() => setMoreOpen(false)} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                  <Link to="/dashboard" onClick={() => setMoreOpen(false)} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-100">
                     <LayoutDashboard className="h-3.5 w-3.5" /> {isAr ? 'لوحة التحكم' : 'Dashboard'}
                   </Link>
                   {user?.role === 'admin' && (
-                    <Link to="/admin" onClick={() => setMoreOpen(false)} className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <Link to="/admin" onClick={() => setMoreOpen(false)} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-100">
                       <ShieldCheck className="h-3.5 w-3.5" /> Admin
                     </Link>
                   )}
@@ -333,7 +358,7 @@ export const BuilderPage: React.FC = () => {
                     type="button"
                     onClick={() => void handleSignOut()}
                     disabled={signingOut}
-                    className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
+                    className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60"
                   >
                     <LogOut className="h-3.5 w-3.5" /> {t.signOut}
                   </button>
@@ -341,119 +366,163 @@ export const BuilderPage: React.FC = () => {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleSave(false)}
-              disabled={saving}
-              className="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:px-3"
-            >
-              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${savedFlag ? 'bg-emerald-500' : 'bg-amber-400'}`} />}
-              <span className="hidden sm:inline">{saving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : savedFlag ? (isAr ? 'تم الحفظ' : 'Saved') : (isAr ? 'غير محفوظ' : 'Unsaved')}</span>
+            <div className="hidden items-center gap-2 sm:flex">
+              <span className="builder-save-status" role="status" aria-live="polite">
+                <span className={`builder-save-dot ${savedFlag ? 'is-saved' : saving ? 'is-saving' : 'is-unsaved'}`} aria-hidden="true" />
+                {saveLabel}
+              </span>
+              <button type="button" onClick={() => void handleSave(false)} disabled={saving} className="builder-action-secondary">
+                {isAr ? 'حفظ' : 'Save'}
+              </button>
+              <button type="button" onClick={() => void handleSave(true)} disabled={saving} className="builder-action-primary">
+                <Save className="h-4 w-4" aria-hidden="true" />
+                {isAr ? 'حفظ ونشر' : 'Save & publish'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="builder-mobile-actions flex items-center justify-between gap-3 pb-3 sm:hidden">
+          <span className="builder-save-status min-w-0 truncate" role="status" aria-live="polite">
+            <span className={`builder-save-dot ${savedFlag ? 'is-saved' : saving ? 'is-saving' : 'is-unsaved'}`} aria-hidden="true" />
+            {saveLabel}
+          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => void handleSave(false)} disabled={saving} className="builder-action-secondary">
+              {isAr ? 'حفظ' : 'Save'}
             </button>
-            <button
-              type="button"
-              onClick={() => void handleSave(true)}
-              disabled={saving}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-800 px-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900 disabled:opacity-60 sm:px-4"
-            >
-              <Save className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{isAr ? 'حفظ ونشر' : 'Save & Publish'}</span>
+            <button type="button" onClick={() => void handleSave(true)} disabled={saving} className="builder-action-primary">
+              <Save className="h-4 w-4" aria-hidden="true" />
+              {isAr ? 'نشر' : 'Publish'}
             </button>
           </div>
         </div>
 
         {saveError && (
-          <div className="builder-save-error fixed inset-x-3 top-[56px] z-50 mx-auto flex max-w-[760px] flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 shadow-lg" role="alert">
+          <div className="builder-save-error fixed inset-x-3 top-[calc(64px+env(safe-area-inset-top,0px))] z-50 mx-auto flex max-w-[760px] flex-wrap items-center gap-2 rounded-2xl border border-red-200 bg-white px-4 py-3 text-sm font-medium text-red-800 shadow-lg" role="alert">
             <span>{saveError}</span>
             {(saveError.includes('تأكيد البريد') || saveError.includes('Email confirmation')) && (
               <>
-                <button type="button" onClick={() => void supabase?.auth.refreshSession()} className="rounded-md border border-red-200 bg-white px-2 py-1">
+                <button type="button" onClick={() => void supabase?.auth.refreshSession()} className="rounded-lg border border-red-200 bg-white px-3 py-2">
                   {isAr ? 'تحديث الجلسة' : 'Refresh session'}
                 </button>
                 <button type="button" onClick={async () => {
                   if (user?.email) await supabase?.auth.resend({ type: 'signup', email: user.email });
-                }} className="rounded-md border border-red-200 bg-white px-2 py-1">
+                }} className="rounded-lg border border-red-200 bg-white px-3 py-2">
                   {isAr ? 'إعادة إرسال التأكيد' : 'Resend confirmation'}
                 </button>
               </>
             )}
           </div>
         )}
-
-        <div className="fixed bottom-3 inset-x-3 z-40 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xl lg:hidden">
-          <button type="button" onClick={() => setMobilePane('editor')} className={`h-9 rounded-lg text-xs font-bold ${mobilePane === 'editor' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>{t.editorTab}</button>
-          <button type="button" onClick={() => setMobilePane('preview')} className={`h-9 rounded-lg text-xs font-bold ${mobilePane === 'preview' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>{t.previewTab}</button>
         </div>
-      </div>
+      </header>
 
-      {/* Main Split Workspace */}
-      <div className="builder-workspace mx-auto grid w-full max-w-[1600px] flex-1 lg:grid-cols-12">
-        {/* Editor Pane */}
+      <main className="builder-workspace mx-auto grid w-full max-w-[1600px] flex-1 lg:grid-cols-12">
         <div
-          className={`glass-surface flex flex-col border-e border-slate-200/70 lg:col-span-6 xl:col-span-5 ${
+          className={`builder-editor-pane flex min-h-0 flex-col overflow-hidden border-e border-slate-200/70 lg:col-span-6 xl:col-span-5 ${
             mobilePane === 'preview' ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          {/* Tab Strip */}
-          <nav
-            className="flex min-h-[50px] items-end gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2"
-            role="tablist"
-            aria-label="Builder sections"
-          >
-            {tabs.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTab(item.id)}
-                  className={`relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-bold transition-colors ${
-                    active
-                      ? 'rounded-lg bg-slate-100 text-slate-950'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-600" />}
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <div className="builder-editor-layout flex min-h-0 flex-1 flex-col xl:flex-row">
+            <nav
+              className="builder-tablist flex min-h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 px-2 xl:min-h-0 xl:w-40 xl:flex-col xl:items-stretch xl:gap-1.5 xl:overflow-y-auto xl:overflow-x-hidden xl:border-b-0 xl:border-e xl:px-3 xl:py-5"
+              role="tablist"
+              aria-label={isAr ? 'أقسام محرر الصفحة' : 'Builder sections'}
+              aria-orientation={wideEditor ? 'vertical' : 'horizontal'}
+            >
+              {tabs.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`builder-tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-controls="builder-tab-panel"
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => setTab(item.id)}
+                    onKeyDown={handleTabKeyDown}
+                    className="builder-tab relative inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-start text-sm font-medium transition-colors xl:w-full"
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
 
-          {/* Active Tab Body */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:max-h-[calc(100vh-9.5rem)]">
-            {tab === 'ai' && <AiBuilderTab page={page} onApply={applyUpdates} onBeforeAi={snapshotBeforeAi} />}
-            {tab === 'info' && <InfoTab page={page} userId={user?.id || 'demo'} onChange={applyUpdates} />}
-            {tab === 'links' && <LinksTab page={page} onChange={applyUpdates} />}
-            {tab === 'cv' && <CvTab page={page} onChange={applyUpdates} />}
-            {tab === 'design' && <DesignTab page={page} onChange={applyUpdates} />}
-            {tab === 'share' && <ShareCardPanel page={page} compact />}
+            <section
+              id="builder-tab-panel"
+              role="tabpanel"
+              aria-labelledby={`builder-tab-${tab}`}
+              tabIndex={0}
+              className="builder-editor-scroll min-w-0 flex-1 overflow-y-auto px-4 pb-28 pt-5 sm:px-6 sm:pt-6 xl:max-h-[calc(100dvh-64px)]"
+            >
+              <div className="builder-section-heading mb-5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="builder-section-step">
+                    {isAr ? `القسم ${activeTabIndex + 1} من ${tabs.length}` : `Section ${activeTabIndex + 1} of ${tabs.length}`}
+                  </p>
+                  <h2 className="mt-1 truncate text-lg font-semibold text-slate-900 sm:text-xl">{activeTab.label}</h2>
+                </div>
+                <span className="builder-live-badge shrink-0">
+                  <span className="builder-live-dot" aria-hidden="true" />
+                  {isAr ? 'معاينة مباشرة' : 'Live preview'}
+                </span>
+              </div>
+              {tab === 'ai' && <AiBuilderTab page={page} onApply={applyUpdates} onBeforeAi={snapshotBeforeAi} />}
+              {tab === 'info' && <InfoTab page={page} userId={user?.id || 'demo'} onChange={applyUpdates} />}
+              {tab === 'links' && <LinksTab page={page} onChange={applyUpdates} />}
+              {tab === 'cv' && <CvTab page={page} onChange={applyUpdates} />}
+              {tab === 'design' && <DesignTab page={page} onChange={applyUpdates} />}
+              {tab === 'share' && <ShareCardPanel page={page} compact />}
+            </section>
           </div>
         </div>
 
-        {/* Live Preview Pane */}
         <div
-          className={`relative flex flex-col items-center overflow-hidden p-4 sm:p-6 lg:col-span-6 xl:col-span-7 ${
+          className={`builder-preview-pane relative flex min-w-0 flex-col items-center overflow-hidden p-4 sm:p-6 lg:col-span-6 xl:col-span-7 ${
             mobilePane === 'editor' ? 'hidden lg:flex' : 'flex'
           }`}
-          style={{
-            backgroundImage: 'radial-gradient(circle, rgba(15,23,42,.12) 1px, transparent 1px)',
-            backgroundSize: '18px 18px',
-            backgroundColor: '#f7faf8',
-          }}
         >
+          <div className="builder-preview-toolbar sticky top-0 z-20 mb-4 flex w-full max-w-[780px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="builder-live-dot h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900">{isAr ? 'معاينة صفحتك' : 'Profile preview'}</p>
+                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                  {isAr ? 'تتحدث مع تعديلاتك' : 'Updates as you edit'}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="builder-device-switch" role="group" aria-label={isAr ? 'حجم المعاينة' : 'Preview size'}>
+                <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className="builder-device-button">
+                  <Smartphone className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.previewMobile}</span>
+                </button>
+                <button type="button" onClick={() => setPreviewDevice('desktop')} aria-pressed={previewDevice === 'desktop'} className="builder-device-button">
+                  <Monitor className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.previewDesktop}</span>
+                </button>
+              </div>
+              <a href={`/${page.username}`} target="_blank" rel="noopener noreferrer" className="builder-open-page" aria-label={isAr ? 'فتح الصفحة العامة في نافذة جديدة' : 'Open public profile in a new tab'}>
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
           {(page.language_mode ?? 'ar') === 'bilingual' && (
-            <div className="sticky top-2 z-20 mb-3 flex rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur">
+            <div className="mb-4 flex rounded-xl border border-slate-200 bg-white p-1">
               {(['ar', 'en'] as const).map((localeMode) => (
                 <button
                   key={localeMode}
                   type="button"
                   onClick={() => setPreviewLocale(localeMode)}
-                  className={`h-8 rounded-lg px-3 text-[11px] font-bold ${previewLocale === localeMode ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                  aria-pressed={previewLocale === localeMode}
+                  className={`min-h-10 rounded-lg px-4 text-sm font-medium ${previewLocale === localeMode ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                   {localeMode === 'ar' ? 'AR' : 'EN'}
                 </button>
@@ -461,19 +530,19 @@ export const BuilderPage: React.FC = () => {
             </div>
           )}
           {previewDevice === 'mobile' ? (
-            <div className="relative my-auto w-full max-w-[390px] rounded-[2.2rem] border border-slate-300 bg-slate-100 p-2 shadow-[0_24px_70px_rgba(15,23,42,.18)]">
-              <div className="mx-auto mb-2 h-4 w-24 rounded-full bg-slate-300" />
-              <div className="h-[640px] overflow-y-auto rounded-[1.65rem] bg-white">
+            <div className="builder-device-frame relative my-auto w-full max-w-[390px] rounded-[2rem] border p-2">
+              <div className="mx-auto mb-2 h-1.5 w-16 rounded-full bg-slate-300" />
+              <div className="builder-device-screen overflow-y-auto rounded-[1.5rem] bg-white">
                 <ProfileRenderer page={page} compact displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
               </div>
             </div>
           ) : (
-            <div className="my-auto w-full max-w-3xl rounded-2xl border border-slate-300 bg-white shadow-[0_24px_70px_rgba(15,23,42,.16)] overflow-hidden">
-              <div dir="ltr" className="flex items-center gap-2 border-b border-slate-200 bg-slate-100 px-4 py-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                <span className="ms-3 flex-1 truncate rounded-md bg-white px-3 py-1 text-[11px] font-mono text-slate-600 border border-slate-200">
+            <div className="builder-desktop-frame my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div dir="ltr" className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                <span className="ms-3 flex-1 truncate rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono text-slate-600">
                   {publicHost}/{page.username}
                 </span>
               </div>
@@ -483,6 +552,15 @@ export const BuilderPage: React.FC = () => {
             </div>
           )}
         </div>
+
+      </main>
+      <div className="builder-mobile-toggle fixed inset-x-3 z-40 mx-auto grid max-w-sm grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 lg:hidden">
+        <button type="button" onClick={() => setMobilePane('editor')} aria-pressed={mobilePane === 'editor'} className={`min-h-11 rounded-xl px-3 text-sm font-medium transition-colors ${mobilePane === 'editor' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+          {t.editorTab}
+        </button>
+        <button type="button" onClick={() => setMobilePane('preview')} aria-pressed={mobilePane === 'preview'} className={`min-h-11 rounded-xl px-3 text-sm font-medium transition-colors ${mobilePane === 'preview' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+          {t.previewTab}
+        </button>
       </div>
     </div>
   );

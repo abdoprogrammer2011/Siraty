@@ -73,9 +73,9 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
         <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
           {(
             [
-              ['bio', isAr ? 'Bio Link' : 'Bio Link'],
-              ['cv', isAr ? 'CV / بورتفوليو' : 'CV / Portfolio'],
-              ['both', isAr ? 'الاتنين معًا' : 'Both'],
+              ['bio', isAr ? 'نبذة وروابط' : 'Bio and links'],
+              ['cv', isAr ? 'سيرة وبورتفوليو' : 'CV / Portfolio'],
+              ['both', isAr ? 'الاثنان' : 'Both'],
             ] as Array<[PageMode, string]>
           ).map(([m, label]) => (
             <button
