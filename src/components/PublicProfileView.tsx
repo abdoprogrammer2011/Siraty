@@ -72,7 +72,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   onLinkClick,
   onActionEvent,
 }) => {
-  const [view, setView] = useState<'bio' | 'cv'>(() => getDefaultProfileView(page));
+  const [view, setView] = useState<'bio' | 'cv' | 'card'>(() => getDefaultProfileView(page));
   const [cvSection, setCvSection] = useState<CvSection>('experience');
   const [projectFilter, setProjectFilter] = useState('all');
   const [copied, setCopied] = useState(false);
@@ -351,6 +351,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       ))}
     </nav>
   );
+  const profileTabs: Array<{ id: 'bio' | 'cv' | 'card'; label: string }> = [
+    ...(page.mode !== 'cv' ? [{ id: 'bio' as const, label: isAr ? 'الروابط' : 'Links' }] : []),
+    ...(page.mode !== 'bio' ? [{ id: 'cv' as const, label: isAr ? 'الأعمال' : 'Portfolio' }] : []),
+    { id: 'card', label: isAr ? 'بطاقة التواصل' : 'Contact card' },
+  ];
 
   return (
     <main
@@ -380,11 +385,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         />
       )}
 
-      <div className="public-profile-screen relative mx-auto grid w-full min-w-0 max-w-[1200px] items-start gap-4 px-0 md:grid-cols-[280px_minmax(0,1fr)] md:gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-6">
-        <aside className="min-w-0 lg:sticky lg:top-6">
-          <section className="overflow-hidden rounded-3xl border shadow-xl" style={cardStyle}>
+      <div className="public-profile-screen relative mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-5 px-0">
+        <aside className="w-full min-w-0">
+          <section className="overflow-hidden rounded-[2rem] border shadow-xl" style={cardStyle}>
             <div
-              className="relative h-28 overflow-hidden bg-cover bg-center sm:h-32"
+              className="relative h-36 overflow-hidden bg-cover bg-center sm:h-48"
               style={{
                 backgroundImage: imageUrl(page.cover_url)
                   ? `linear-gradient(180deg, transparent, rgba(0,0,0,.24)), url("${imageUrl(page.cover_url)}")`
@@ -396,10 +401,10 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               )}
             </div>
 
-            <div className="min-w-0 px-4 pb-5 sm:px-5">
-              <div className="-mt-12 flex min-w-0 items-end justify-between gap-2 sm:gap-3">
+            <div className="min-w-0 px-4 pb-6 sm:px-8 sm:pb-8">
+              <div className="-mt-14 flex min-w-0 flex-col items-center text-center">
                 <div
-                  className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-3xl border-4 text-2xl font-semibold shadow-lg"
+                  className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full border-[5px] text-2xl font-semibold shadow-lg"
                   style={{ background: theme.chipBg, borderColor: theme.cardBg, color: accent }}
                 >
                   {imageUrl(page.avatar_url) ? (
@@ -421,7 +426,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 pb-1">
+                <div className="mt-4 flex items-center gap-2">
                   {(page.language_mode ?? 'ar') === 'bilingual' && (
                     <button
                       type="button"
@@ -446,19 +451,19 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                 </div>
               </div>
 
-              <div className="mt-4">
-                <div className="flex items-start gap-2">
-                  <h1 className="min-w-0 break-words text-xl font-semibold leading-snug sm:text-2xl">{displayName}</h1>
+              <div className="mx-auto mt-4 max-w-3xl text-center">
+                <div className="flex items-start justify-center gap-2">
+                  <h1 className="min-w-0 break-words text-2xl font-bold leading-snug sm:text-4xl">{displayName}</h1>
                   {page.design_config?.show_verified_badge !== false && (
                     <BadgeCheck className="mt-1 h-5 w-5 shrink-0" style={{ color: accent }} aria-label="Verified" />
                   )}
                 </div>
                 {headline && (
-                  <p className="mt-1 max-w-full break-words text-sm font-medium leading-6" style={{ color: accent }}>
+                  <p className="mt-2 max-w-full break-words text-sm font-semibold leading-6 sm:text-base" style={{ color: accent }}>
                     {headline}
                   </p>
                 )}
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs" style={{ color: theme.textSecondary }}>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs" style={{ color: theme.textSecondary }}>
                   {location && (
                     <span className="inline-flex items-center gap-1.5">
                       <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -476,12 +481,12 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   )}
                 </div>
                 {bio && (
-                  <p className="mt-4 break-words text-sm leading-6 sm:leading-7" style={{ color: theme.textSecondary }}>
+                  <p className="mx-auto mt-4 max-w-2xl break-words text-sm leading-6 sm:leading-7" style={{ color: theme.textSecondary }}>
                     {bio}
                   </p>
                 )}
                 {page.languages.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2" aria-label={isAr ? 'اللغات' : 'Languages'}>
+                  <div className="mt-3 flex flex-wrap justify-center gap-2" aria-label={isAr ? 'اللغات' : 'Languages'}>
                     {page.languages.map((language) => (
                       <span key={language.id} className="rounded-full px-2.5 py-1 text-xs" style={{ background: theme.chipBg, color: theme.chipText }}>
                         {language.name}
@@ -489,16 +494,20 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     ))}
                   </div>
                 )}
+                <div className="mx-auto mt-4 flex w-fit flex-wrap items-center justify-center gap-4 rounded-full border px-4 py-2 text-xs" style={{ borderColor: theme.cardBorder, color: theme.textSecondary, background: theme.isDark ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.55)' }}>
+                  <span><strong className="me-1 text-sm" style={{ color: theme.textPrimary }}>{page.views_count.toLocaleString(isAr ? 'ar-EG' : 'en-EG')}</strong>{isAr ? 'زيارة' : 'views'}</span>
+                  <span><strong className="me-1 text-sm" style={{ color: theme.textPrimary }}>{page.clicks_count.toLocaleString(isAr ? 'ar-EG' : 'en-EG')}</strong>{isAr ? 'نقرة رابط' : 'link clicks'}</span>
+                </div>
               </div>
 
-              <div className="mt-5 grid min-w-0 grid-cols-1 gap-2 no-print sm:grid-cols-2">
+              <div className="mx-auto mt-5 flex w-full max-w-2xl min-w-0 flex-wrap justify-center gap-2 no-print">
                 {whatsappHref && (
                   <a
                     href={safeHref(whatsappHref) || undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={onWhatsApp}
-                    className="col-span-1 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors hover:opacity-90 sm:col-span-2"
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition-colors hover:opacity-90"
                     style={{ background: '#12805c' }}
                   >
                     <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -548,7 +557,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               </div>
 
               {enabledLinks.length > 0 && (
-                <nav className="mt-5 flex flex-wrap gap-2 border-t pt-4" style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'روابط التواصل' : 'Social links'}>
+                <nav className="mt-5 flex flex-wrap justify-center gap-2 border-t pt-4" style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'روابط التواصل' : 'Social links'}>
                   {enabledLinks.slice(0, 8).map((link) => (
                     <a
                       key={link.id}
@@ -611,24 +620,24 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         </aside>
 
         <section className="min-w-0 w-full space-y-4">
-          {page.mode === 'both' && (
+          {profileTabs.length > 1 && (
             <nav
-              className="flex rounded-2xl border p-1.5"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
-              aria-label={isAr ? 'عرض الصفحة' : 'Profile view'}
+              className="mx-auto flex w-full max-w-2xl rounded-full border p-1.5 backdrop-blur-md"
+              style={{ background: theme.isDark ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.72)', borderColor: theme.cardBorder }}
+              aria-label={isAr ? 'أقسام الصفحة' : 'Profile sections'}
               role="tablist"
             >
-              {(['bio', 'cv'] as const).map((tab) => (
+              {profileTabs.map((tab) => (
                 <button
-                  key={tab}
+                  key={tab.id}
                   type="button"
                   role="tab"
-                  aria-selected={view === tab}
-                  onClick={() => setView(tab)}
-                  className="min-h-11 flex-1 rounded-xl px-3 text-sm font-semibold transition-colors"
-                  style={view === tab ? { background: accent, color: theme.accentText } : { color: theme.textSecondary }}
+                  aria-selected={view === tab.id}
+                  onClick={() => setView(tab.id)}
+                  className="min-h-11 flex-1 rounded-full px-3 text-xs font-semibold transition-colors sm:text-sm"
+                  style={view === tab.id ? { background: accent, color: theme.accentText } : { color: theme.textSecondary }}
                 >
-                  {tab === 'bio' ? (isAr ? 'الروابط' : 'Links') : (isAr ? 'السيرة الذاتية' : 'CV')}
+                  {tab.label}
                 </button>
               ))}
             </nav>
@@ -705,7 +714,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   </p>
                 )}
               </section>
-            ) : (
+            ) : view === 'cv' ? (
               <div className="space-y-5">
                 {visibleCvSections.length > 1 && sectionTabs}
                 {visibleCvSections.length === 0 ? (
@@ -891,6 +900,69 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   </div>
                 )}
               </div>
+            ) : (
+              <section className="mx-auto max-w-2xl space-y-5" aria-label={isAr ? 'بطاقة التواصل' : 'Contact card'}>
+                <header className="text-center">
+                  <h2 className="text-xl font-semibold">{isAr ? 'بطاقة التواصل' : 'Contact card'}</h2>
+                  <p className="mt-1 text-sm" style={{ color: theme.textSecondary }}>
+                    {isAr ? 'كل بيانات التواصل المهمة في مكان واحد' : 'The easiest ways to reach and remember me'}
+                  </p>
+                </header>
+                <article className="relative overflow-hidden rounded-3xl border p-5 shadow-xl sm:p-8" style={{ borderColor: theme.cardBorder, background: `linear-gradient(145deg, ${theme.canvasBgStart}, ${theme.canvasBgEnd})` }}>
+                  <div className="pointer-events-none absolute -end-16 -top-20 h-56 w-56 rounded-full opacity-20 blur-3xl" style={{ background: accent }} aria-hidden="true" />
+                  <div className="relative flex min-w-0 items-center gap-4">
+                    {imageUrl(page.avatar_url) ? (
+                      <img src={imageUrl(page.avatar_url) || undefined} alt="" className="h-16 w-16 shrink-0 rounded-2xl border object-cover" style={{ borderColor: theme.cardBorder }} />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-2xl font-bold" style={{ background: accent, color: theme.accentText }} aria-hidden="true">
+                        {initials || displayName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="break-words text-xl font-bold sm:text-2xl">{displayName}</h3>
+                      {headline && (
+                        <p className="mt-1 break-words text-sm" style={{ color: theme.textSecondary }}>
+                          {headline}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="relative mt-6 grid gap-2 sm:grid-cols-2">
+                    {page.phone && (
+                      <a href={safeHref(`tel:${page.phone.replace(/[^\d+]/g, '')}`) || undefined} className="flex min-h-12 min-w-0 items-center gap-3 rounded-2xl border px-4 text-sm transition-colors hover:opacity-80" style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}>
+                        <Phone className="h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
+                        <span dir="ltr" className="min-w-0 break-all">{page.phone}</span>
+                      </a>
+                    )}
+                    {page.email && (
+                      <a href={safeHref(`mailto:${page.email.trim()}`) || undefined} className="flex min-h-12 min-w-0 items-center gap-3 rounded-2xl border px-4 text-sm transition-colors hover:opacity-80" style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}>
+                        <Mail className="h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
+                        <span className="min-w-0 break-all">{page.email}</span>
+                      </a>
+                    )}
+                    {page.location && (
+                      <div className="flex min-h-12 min-w-0 items-center gap-3 rounded-2xl border px-4 text-sm" style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}>
+                        <MapPin className="h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
+                        <span className="min-w-0 break-words">{page.location}</span>
+                      </div>
+                    )}
+                    <a href={profileUrl} className="flex min-h-12 min-w-0 items-center gap-3 rounded-2xl border px-4 text-sm transition-colors hover:opacity-80" style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}>
+                      <Globe className="h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden="true" />
+                      <span className="min-w-0 break-all">{profileUrl.replace(/^https?:\/\//, '')}</span>
+                    </a>
+                  </div>
+                </article>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <button type="button" onClick={onSaveContact} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-opacity hover:opacity-85" style={{ background: accent, color: theme.accentText }}>
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    {isAr ? 'حفظ جهة الاتصال' : 'Save contact'}
+                  </button>
+                  <button type="button" onClick={onOpenShare} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors hover:opacity-80" style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}>
+                    <QrCode className="h-4 w-4" aria-hidden="true" />
+                    {isAr ? 'مشاركة البطاقة' : 'Share card'}
+                  </button>
+                </div>
+              </section>
             )}
           </article>
         </section>

@@ -12,14 +12,16 @@ import {
   MousePointerClick,
   Pencil,
   Plus,
+  Link2,
   QrCode,
+  ShoppingBag,
   Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../lib/i18n';
-import { PageEventSummary, SiratyPage, UpgradeRequestRecord } from '../types/siraty';
+import { PageEventSummary, PageType, SiratyPage, UpgradeRequestRecord } from '../types/siraty';
 import {
   createNewPage,
   deletePage,
@@ -52,6 +54,9 @@ export const DashboardPage: React.FC = () => {
   const [printTarget, setPrintTarget] = useState<SiratyPage | null>(null);
   const [walletTarget, setWalletTarget] = useState<SiratyPage | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [createTypeOpen, setCreateTypeOpen] = useState(false);
+  const [creatingPage, setCreatingPage] = useState(false);
+  const [createPageError, setCreatePageError] = useState<string | null>(null);
 
   // Upgrade modal state
   const [planCycle, setPlanCycle] = useState<'monthly' | 'annual'>('annual');
@@ -91,10 +96,23 @@ export const DashboardPage: React.FC = () => {
     }
   }, [loadAll]);
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
+    setCreatePageError(null);
+    setCreateTypeOpen(true);
+  };
+
+  const handleCreatePage = async (pageType: PageType) => {
     if (!user) return;
-    const created = await createNewPage(user.id, locale);
-    navigate(`/builder/${created.id}`);
+    setCreatingPage(true);
+    setCreatePageError(null);
+    try {
+      const created = await createNewPage(user.id, locale, pageType);
+      setCreateTypeOpen(false);
+      navigate(`/builder/${created.id}`);
+    } catch (error) {
+      setCreatePageError(error instanceof Error ? error.message : isAr ? 'تعذر إنشاء الصفحة.' : 'Could not create the page.');
+      setCreatingPage(false);
+    }
   };
 
   const handleDuplicate = async (page: SiratyPage) => {
@@ -230,6 +248,15 @@ export const DashboardPage: React.FC = () => {
             <FileText className="h-4 w-4" aria-hidden="true" />
             <span>{isAr ? 'رسائل العملاء' : 'Leads'}</span>
           </Link>
+          {pages.some((page) => page.page_type === 'store') && (
+            <Link
+              to="/dashboard/orders"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-white"
+            >
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              <span>{isAr ? 'طلبات المتجر' : 'Store orders'}</span>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -438,7 +465,9 @@ export const DashboardPage: React.FC = () => {
                     <MousePointerClick className="h-3.5 w-3.5" /> {page.clicks_count}
                   </span>
                   <span className="ms-auto rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 uppercase">
-                    {                    page.mode === 'both' ? 'Bio + CV' : page.mode}
+                    {page.page_type === 'store'
+                      ? (isAr ? 'متجر' : 'Store')
+                      : page.mode === 'both' ? 'Bio + CV' : page.mode}
                   </span>
                 </div>
 
@@ -641,6 +670,77 @@ export const DashboardPage: React.FC = () => {
             }}
           />
         </Suspense>
+      )}
+
+      {createTypeOpen && (
+        <div
+          className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !creatingPage) setCreateTypeOpen(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-page-title"
+            className="w-full max-w-xl rounded-3xl border border-white/50 bg-white p-5 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="create-page-title" className="text-xl font-bold text-slate-950">
+                  {isAr ? 'إيه نوع صفحتك الجديدة؟' : 'What kind of page do you need?'}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  {isAr ? 'اختار النوع، وتقدر تعدّل المحتوى والشكل بعد كده.' : 'Choose a starting point. You can edit its content and design later.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateTypeOpen(false)}
+                disabled={creatingPage}
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => void handleCreatePage('personal')}
+                disabled={creatingPage}
+                className="group min-h-40 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-start transition-colors hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-60"
+              >
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-emerald-800 shadow-sm">
+                  <Link2 className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="mt-3 block font-bold text-slate-950">{isAr ? 'صفحة شخصية' : 'Personal page'}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">
+                  {isAr ? 'بايو، روابط، بطاقة تواصل وسيرة ذاتية.' : 'Bio, links, contact card, and portfolio.'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCreatePage('store')}
+                disabled={creatingPage}
+                className="group min-h-40 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-start transition-colors hover:border-violet-500 hover:bg-violet-50 disabled:opacity-60"
+              >
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-violet-800 shadow-sm">
+                  <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="mt-3 block font-bold text-slate-950">{isAr ? 'متجر إلكتروني' : 'Online store'}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">
+                  {isAr ? 'اعرض المنتجات والأسعار واستقبل الطلبات وأدِرها من حسابك.' : 'Show products and prices, receive orders, and manage them from your account.'}
+                </span>
+              </button>
+            </div>
+            {creatingPage && (
+              <p className="mt-4 text-sm text-slate-600" role="status">{isAr ? 'جارٍ تجهيز صفحتك…' : 'Creating your page…'}</p>
+            )}
+            {createPageError && <p className="mt-4 text-sm text-red-700" role="alert">{createPageError}</p>}
+          </section>
+        </div>
       )}
 
       {/* Pro Upgrade Modal (InstaPay / Vodafone Cash ready for Egypt!) */}

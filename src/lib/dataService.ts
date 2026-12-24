@@ -5,7 +5,12 @@ import {
   LeadRecord,
   Locale,
   PageEventSummary,
+  PageType,
   ReferralCode,
+  NewStoreOrder,
+  StoreOrder,
+  StoreOrderStatus,
+  StoreProduct,
   SiratyPage,
   UpgradeRequestRecord,
   UserAccount,
@@ -17,6 +22,9 @@ const LOCAL_EVENTS_KEY = 'siraty_events_v1';
 const LOCAL_REFERRALS_KEY = 'siraty_referrals_v1';
 const LOCAL_UPGRADES_KEY = 'siraty_upgrades_v1';
 const LOCAL_WALLET_SETTINGS_KEY = 'siraty_wallet_settings_v1';
+const LOCAL_STORE_PRODUCTS_KEY = 'siraty_store_products_v1';
+const LOCAL_STORE_ORDERS_KEY = 'siraty_store_orders_v1';
+const LOCAL_STORE_RECEIPTS_KEY = 'siraty_store_receipts_v1';
 const walletSyncFingerprints = new Map<string, string>();
 const DEFAULT_WALLET_SETTINGS = {
   walletBgColor: '#020617',
@@ -135,6 +143,32 @@ function readLocalPages(): SiratyPage[] {
 
 function writeLocalPages(pages: SiratyPage[]) {
   localStorage.setItem(LOCAL_PAGES_KEY, JSON.stringify(pages));
+}
+
+function readLocalStoreProducts(): StoreProduct[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(LOCAL_STORE_PRODUCTS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed as StoreProduct[] : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalStoreProducts(products: StoreProduct[]) {
+  localStorage.setItem(LOCAL_STORE_PRODUCTS_KEY, JSON.stringify(products));
+}
+
+function readLocalStoreOrders(): StoreOrder[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(LOCAL_STORE_ORDERS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed as StoreOrder[] : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalStoreOrders(orders: StoreOrder[]) {
+  localStorage.setItem(LOCAL_STORE_ORDERS_KEY, JSON.stringify(orders));
 }
 
 function ensureLocalPagesSeeded(): SiratyPage[] {
@@ -312,6 +346,95 @@ export async function getPublicPageByUsername(username: string): Promise<SiratyP
   return SAMPLE_PROFILES.find((p) => p.username.toLowerCase() === clean && p.is_published) ?? null;
 }
 
+export async function listStoreProducts(pageId: string, includeInactive = false): Promise<StoreProduct[]> {
+  if (supabase && isSupabaseConfigured) {
+    let query = supabase
+      .from('store_products')
+      .select('*')
+      .eq('page_id', pageId)
+      .order('position')
+      .order('created_at');
+    if (!includeInactive) query = query.eq('is_active', true);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data as StoreProduct[]) ?? [];
+  }
+
+  return readLocalStoreProducts()
+    .filter((product) => product.page_id === pageId && (includeInactive || product.is_active))
+    .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+}
+
+export async function saveStoreProduct(
+  userId: string,
+  product: Omit<StoreProduct, 'id' | 'created_at' | 'updated_at'> & Partial<Pick<StoreProduct, 'id'>>
+): Promise<StoreProduct> {
+  const name = product.name.trim();
+  const sectionName = product.section_name.trim();
+  const description = product.description.trim();
+  const imageUrl = product.image_url.trim();
+  if (
+    !name || name.length > 120 || !sectionName || sectionName.length > 80 ||
+    description.length > 2000 || !Number.isFinite(product.price) ||
+    product.price < 0 || product.price > 99_999_999.99 ||
+    !Number.isInteger(product.position) || product.position < 0 ||
+    (product.product_type !== 'physical' && product.product_type !== 'digital') ||
+    (imageUrl && !/^https:\/\//i.test(imageUrl))
+  ) {
+    throw new Error('Invalid product details');
+  }
+
+  const ownedPage = await getPageById(product.page_id, userId);
+  if (!ownedPage || ownedPage.page_type !== 'store') throw new Error('Store page not found');
+  const now = new Date().toISOString();
+  const row: StoreProduct = {
+    ...product,
+    id: product.id || crypto.randomUUID(),
+    name,
+    section_name: sectionName,
+    description,
+    image_url: imageUrl,
+    created_at: now,
+    updated_at: now,
+  };
+
+  if (supabase && isSupabaseConfigured) {
+    const query = product.id
+      ? (() => {
+          const { id: _id, created_at: _createdAt, ...updates } = row;
+          return supabase.from('store_products').update(updates).eq('id', product.id).eq('page_id', product.page_id);
+        })()
+      : supabase.from('store_products').insert(row);
+    const { data, error } = await query.select().single();
+    if (error) throw error;
+    return data as StoreProduct;
+  }
+
+  const products = readLocalStoreProducts();
+  const index = products.findIndex((item) => item.id === row.id && item.page_id === row.page_id);
+  if (index >= 0) products[index] = { ...row, created_at: products[index].created_at };
+  else products.unshift(row);
+  writeLocalStoreProducts(products);
+  return row;
+}
+
+export async function deleteStoreProduct(userId: string, product: StoreProduct): Promise<void> {
+  const ownedPage = await getPageById(product.page_id, userId);
+  if (!ownedPage || ownedPage.page_type !== 'store') throw new Error('Store page not found');
+
+  if (supabase && isSupabaseConfigured) {
+    const { error } = await supabase
+      .from('store_products')
+      .delete()
+      .eq('id', product.id)
+      .eq('page_id', product.page_id);
+    if (error) throw error;
+    return;
+  }
+
+  writeLocalStoreProducts(readLocalStoreProducts().filter((item) => item.id !== product.id));
+}
+
 export async function checkUsernameAvailable(username: string, excludePageId?: string): Promise<boolean> {
   const clean = username.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(clean)) return false;
@@ -333,8 +456,12 @@ export async function checkUsernameAvailable(username: string, excludePageId?: s
   return !allLocal.some((p) => p.username.toLowerCase() === clean && p.id !== excludePageId);
 }
 
-export async function createNewPage(userId: string, locale: Locale): Promise<SiratyPage> {
-  const draft = createEmptyPage(userId, locale);
+export async function createNewPage(
+  userId: string,
+  locale: Locale,
+  pageType: PageType = 'personal'
+): Promise<SiratyPage> {
+  const draft = createEmptyPage(userId, locale, undefined, pageType);
 
   if (supabase && isSupabaseConfigured) {
     const { id: _id, views_count: _v, clicks_count: _c, created_at: _cr, updated_at: _up, ...insertable } = draft;
@@ -380,6 +507,7 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
       .from('siraty_pages')
       .update({
         username: cleanPage.username,
+        page_type: cleanPage.page_type ?? 'personal',
         mode: cleanPage.mode,
         locale: cleanPage.locale,
         is_published: cleanPage.is_published,
@@ -483,6 +611,240 @@ export async function deletePage(pageId: string): Promise<void> {
 
   const pages = ensureLocalPagesSeeded().filter((p) => p.id !== pageId);
   writeLocalPages(pages);
+}
+
+function parseCreatedStoreOrder(value: unknown): Pick<StoreOrder, 'id' | 'order_number' | 'total_amount' | 'status'> {
+  if (typeof value !== 'object' || value === null) throw new Error('Order service returned an invalid response');
+  const record = value as Record<string, unknown>;
+  const id = record.id;
+  const orderNumber = Number(record.order_number);
+  const totalAmount = Number(record.total_amount);
+  const status = record.status;
+  if (
+    typeof id !== 'string' ||
+    !Number.isSafeInteger(orderNumber) ||
+    !Number.isFinite(totalAmount) ||
+    (status !== 'new' && status !== 'awaiting_payment')
+  ) {
+    throw new Error('Order service returned an invalid response');
+  }
+  return { id, order_number: orderNumber, total_amount: totalAmount, status };
+}
+
+export async function createStoreOrder(input: NewStoreOrder): Promise<Pick<StoreOrder, 'id' | 'order_number' | 'total_amount' | 'status'>> {
+  if (
+    !input.page_id ||
+    !Array.isArray(input.items) ||
+    input.items.length < 1 ||
+    input.items.length > 20 ||
+    input.customer_name.trim().length < 1 ||
+    input.customer_name.trim().length > 100 ||
+    input.customer_phone.trim().length < 7 ||
+    input.customer_phone.trim().length > 30 ||
+    input.customer_email.length > 254 ||
+    input.shipping_address.length > 500 ||
+    input.customer_note.length > 1000
+  ) {
+    throw new Error('راجع بيانات الطلب وحاول مرة أخرى.');
+  }
+
+  if (supabase && isSupabaseConfigured) {
+    const { data, error } = await supabase.rpc('create_store_order', {
+      p_page_id: input.page_id,
+      p_items: input.items,
+      p_customer_name: input.customer_name.trim(),
+      p_customer_phone: input.customer_phone.trim(),
+      p_customer_email: input.customer_email.trim(),
+      p_shipping_address: input.shipping_address.trim(),
+      p_customer_note: input.customer_note.trim(),
+      p_payment_method: input.payment_method,
+      p_honeypot: input.honeypot || '',
+    });
+    if (error) throw new Error(error.message);
+    return parseCreatedStoreOrder(data);
+  }
+
+  const page = ensureLocalPagesSeeded().find((item) => item.id === input.page_id);
+  if (!page || page.page_type !== 'store' || !page.is_published || page.is_banned || page.maintenance) {
+    throw new Error('المتجر غير متاح لاستقبال الطلبات.');
+  }
+  if (input.payment_method === 'instapay' && !page.instapay.trim()) {
+    throw new Error('إنستاباي غير مضاف لهذا المتجر.');
+  }
+  if (input.payment_method === 'vodafone_cash' && !page.vodafone_cash.trim()) {
+    throw new Error('فودافون كاش غير مضاف لهذا المتجر.');
+  }
+
+  const products = readLocalStoreProducts();
+  const items = input.items.map(({ product_id, quantity }) => {
+    const product = products.find((item) => item.id === product_id && item.page_id === page.id && item.is_active);
+    if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+      throw new Error('أحد المنتجات لم يعد متاحًا أو أن كميته غير صحيحة.');
+    }
+    return {
+      id: crypto.randomUUID(),
+      order_id: '',
+      product_id: product.id,
+      product_name: product.name,
+      product_type: product.product_type,
+      quantity,
+      unit_price: product.price,
+      line_total: Math.round(product.price * quantity * 100) / 100,
+      created_at: new Date().toISOString(),
+    };
+  });
+  const hasPhysicalItem = items.some((item) => item.product_type === 'physical');
+  if (hasPhysicalItem && !input.shipping_address.trim()) {
+    throw new Error('أضف عنوان التوصيل للمنتجات المادية.');
+  }
+
+  const phoneDigits = input.customer_phone.replace(/\D/g, '');
+  if (phoneDigits.length < 7) throw new Error('أدخل رقم هاتف صحيحًا.');
+  const orders = readLocalStoreOrders();
+  const recentOrders = orders.filter((order) =>
+    order.page_id === page.id &&
+    order.customer_phone.replace(/\D/g, '') === phoneDigits &&
+    Date.now() - new Date(order.created_at).getTime() < 15 * 60 * 1000
+  );
+  if (recentOrders.length >= 5) throw new Error('وصلت للحد المؤقت للطلبات. حاول بعد قليل.');
+
+  const totalAmount = Math.round(items.reduce((sum, item) => sum + item.line_total, 0) * 100) / 100;
+  const orderId = crypto.randomUUID();
+  const orderNumber = Math.max(0, ...orders.map((order) => order.order_number)) + 1;
+  const now = new Date().toISOString();
+  const order: StoreOrder = {
+    id: orderId,
+    order_number: orderNumber,
+    page_id: page.id,
+    customer_name: input.customer_name.trim(),
+    customer_phone: input.customer_phone.trim(),
+    customer_email: input.customer_email.trim(),
+    shipping_address: input.shipping_address.trim(),
+    customer_note: input.customer_note.trim(),
+    payment_method: input.payment_method,
+    status: input.payment_method === 'cash_on_delivery' ? 'new' : 'awaiting_payment',
+    total_amount: totalAmount,
+    receipt_uploaded_at: null,
+    created_at: now,
+    updated_at: now,
+    items: items.map((item) => ({ ...item, order_id: orderId })),
+  };
+  writeLocalStoreOrders([order, ...orders]);
+  return {
+    id: order.id,
+    order_number: order.order_number,
+    total_amount: order.total_amount,
+    status: order.status,
+  };
+}
+
+export async function listOwnerStoreOrders(userId: string, pageIds: string[]): Promise<StoreOrder[]> {
+  const ownedPages = await listUserPages(userId, 'ar');
+  const ownedPageIds = new Set(ownedPages.filter((page) => page.page_type === 'store').map((page) => page.id));
+  const authorizedIds = pageIds.filter((pageId) => ownedPageIds.has(pageId));
+  if (!authorizedIds.length) return [];
+
+  if (supabase && isSupabaseConfigured) {
+    const { data, error } = await supabase
+      .from('store_orders')
+      .select('*, items:store_order_items(*)')
+      .in('page_id', authorizedIds)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data as StoreOrder[]) ?? [];
+  }
+
+  return readLocalStoreOrders()
+    .filter((order) => authorizedIds.includes(order.page_id))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function updateStoreOrderStatus(
+  userId: string,
+  orderId: string,
+  status: StoreOrderStatus
+): Promise<void> {
+  const validStatuses: StoreOrderStatus[] = [
+    'new', 'awaiting_payment', 'paid', 'processing', 'shipped', 'completed', 'cancelled',
+  ];
+  if (!validStatuses.includes(status)) throw new Error('حالة الطلب غير صالحة.');
+  const pages = await listUserPages(userId, 'ar');
+  const ownedStorePageIds = new Set(pages.filter((page) => page.page_type === 'store').map((page) => page.id));
+
+  if (supabase && isSupabaseConfigured) {
+    const { data, error } = await supabase
+      .from('store_orders')
+      .update({ status })
+      .eq('id', orderId)
+      .in('page_id', [...ownedStorePageIds])
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('لا تملك صلاحية تعديل هذا الطلب.');
+    return;
+  }
+
+  const orders = readLocalStoreOrders();
+  const order = orders.find((item) => item.id === orderId && ownedStorePageIds.has(item.page_id));
+  if (!order) throw new Error('لا تملك صلاحية تعديل هذا الطلب.');
+  writeLocalStoreOrders(orders.map((item) =>
+    item.id === orderId ? { ...item, status, updated_at: new Date().toISOString() } : item
+  ));
+}
+
+export async function uploadStoreOrderReceipt(orderId: string, file: File): Promise<void> {
+  const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  if (!allowedTypes.has(file.type) || file.size > 5 * 1024 * 1024) {
+    throw new Error('ارفع صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميجابايت.');
+  }
+
+  if (supabase && isSupabaseConfigured) {
+    const { error: uploadError } = await supabase.storage
+      .from('store-order-receipts')
+      .upload(`${orderId}/receipt`, file, { upsert: false, contentType: file.type });
+    if (uploadError) throw new Error(`تعذر رفع صورة التحويل: ${uploadError.message}`);
+    const { data, error } = await supabase.rpc('mark_store_order_receipt_uploaded', { p_order_id: orderId });
+    if (error) throw new Error(`تم رفع الصورة لكن تعذر ربطها بالطلب: ${error.message}`);
+    if (data !== true) throw new Error('تم رفع الصورة لكن تعذر ربطها بالطلب.');
+    return;
+  }
+
+  const order = readLocalStoreOrders().find((item) => item.id === orderId);
+  if (!order || order.payment_method === 'cash_on_delivery' || order.status !== 'awaiting_payment') {
+    throw new Error('الطلب غير موجود أو لا يحتاج إيصال تحويل.');
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('تعذر قراءة صورة التحويل.'));
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('صورة التحويل غير صالحة.'));
+    };
+    reader.readAsDataURL(file);
+  });
+  const receipts = JSON.parse(localStorage.getItem(LOCAL_STORE_RECEIPTS_KEY) || '{}') as Record<string, string>;
+  localStorage.setItem(LOCAL_STORE_RECEIPTS_KEY, JSON.stringify({ ...receipts, [orderId]: dataUrl }));
+  writeLocalStoreOrders(readLocalStoreOrders().map((item) =>
+    item.id === orderId ? { ...item, receipt_uploaded_at: new Date().toISOString() } : item
+  ));
+}
+
+export async function getStoreOrderReceiptUrl(userId: string, order: StoreOrder): Promise<string | null> {
+  const pages = await listUserPages(userId, 'ar');
+  if (!pages.some((page) => page.id === order.page_id && page.page_type === 'store')) {
+    throw new Error('لا تملك صلاحية عرض إيصال هذا الطلب.');
+  }
+  if (!order.receipt_uploaded_at) return null;
+
+  if (supabase && isSupabaseConfigured) {
+    const { data, error } = await supabase.storage
+      .from('store-order-receipts')
+      .createSignedUrl(`${order.id}/receipt`, 60);
+    if (error) throw error;
+    return data.signedUrl;
+  }
+  const receipts = JSON.parse(localStorage.getItem(LOCAL_STORE_RECEIPTS_KEY) || '{}') as Record<string, string>;
+  return receipts[order.id] || null;
 }
 
 export async function recordPageEvent(

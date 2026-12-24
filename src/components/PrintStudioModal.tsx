@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { jsPDF } from 'jspdf';
 import { Download, ImageDown, X } from 'lucide-react';
 import { SiratyPage } from '../types/siraty';
@@ -164,7 +165,7 @@ export const PrintStudioModal: React.FC<{ open: boolean; page: SiratyPage; isAr:
     return ratio < 2.5;
   })();
 
-  return (
+  return createPortal(
     <div className="modal-viewport-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm" role="presentation">
       <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="modal-viewport-panel w-full max-w-6xl overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
@@ -301,6 +302,7 @@ export const PrintStudioModal: React.FC<{ open: boolean; page: SiratyPage; isAr:
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 };

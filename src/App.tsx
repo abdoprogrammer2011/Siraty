@@ -12,6 +12,7 @@ const AdminPage = lazy(() => import('./pages/AdminPage').then((module) => ({ def
 const RedeemPage = lazy(() => import('./pages/RedeemPage').then((module) => ({ default: module.RedeemPage })));
 const PublicProfilePage = lazy(() => import('./pages/PublicProfilePage').then((module) => ({ default: module.PublicProfilePage })));
 const LeadsPage = lazy(() => import('./pages/LeadsPage').then((module) => ({ default: module.LeadsPage })));
+const StoreOrdersPage = lazy(() => import('./pages/StoreOrdersPage').then((module) => ({ default: module.StoreOrdersPage })));
 const NfcRedirectPage = lazy(() => import('./pages/NfcRedirectPage').then((module) => ({ default: module.NfcRedirectPage })));
 
 function ProtectedRoute({ children }: { children: React.ReactElement }) {
@@ -63,6 +64,14 @@ function AppShell() {
             element={
               <ProtectedRoute>
                 <LeadsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dashboard/orders"
+            element={
+              <ProtectedRoute>
+                <StoreOrdersPage />
               </ProtectedRoute>
             }
           />

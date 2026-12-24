@@ -27,6 +27,7 @@ import { PLATFORM_META, PlatformIcon } from './PlatformIcon';
 interface ProfileRendererProps {
   page: SiratyPage;
   compact?: boolean;
+  simulateResponsive?: boolean;
   onLinkClick?: (linkId: string, platform: string) => void;
   onOpenShare?: () => void;
   onActionEvent?: (eventType: 'whatsapp' | 'vcard') => void;
@@ -36,6 +37,7 @@ interface ProfileRendererProps {
 export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
   page,
   compact = false,
+  simulateResponsive = false,
   onLinkClick,
   onOpenShare,
   onActionEvent,
@@ -124,6 +126,11 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
       ? compact ? 'text-2xl' : 'text-3xl sm:text-4xl'
       : compact ? 'text-xl' : 'text-2xl sm:text-3xl';
   const NameHeading = compact ? 'h2' : 'h1';
+  const splitHeaderClass = cfg.header_layout === 'split'
+    ? simulateResponsive
+      ? 'profile-sim-header-split flex flex-col items-center text-center gap-4'
+      : 'flex flex-col sm:flex-row sm:items-end sm:text-start items-center text-center gap-4'
+    : 'flex flex-col items-center text-center';
 
   const getShadowCss = (highlighted?: boolean): string => {
     if (page.button_style === 'brutal' || cfg.button_shadow === 'hard') {
@@ -230,7 +237,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className={`${fontClass} relative w-full ${
+      className={`${fontClass} relative w-full ${simulateResponsive ? 'profile-renderer-simulated' : ''} ${
         compact ? 'p-3' : 'min-h-[calc(100vh-140px)] py-8 px-4 sm:py-12'
       } transition-colors overflow-hidden`}
       style={{ background: cfg.custom_bg || theme.pageBg }}
@@ -343,11 +350,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
 
           {/* Profile Header */}
           <header
-            className={`flex ${
-              cfg.header_layout === 'split'
-                ? 'flex-col sm:flex-row sm:items-end sm:text-start items-center text-center gap-4'
-                : 'flex-col items-center text-center'
-            } ${coverHasHeight && compact ? 'pt-2' : ''}`}
+            className={`${splitHeaderClass} ${coverHasHeight && compact ? 'pt-2' : ''}`}
           >
             <div
               className={`relative ${cfg.header_layout === 'centered' ? 'mb-3' : ''} ${avatarRadiusClass} p-1 shadow-lg shrink-0`}
@@ -385,12 +388,12 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
 
             <div className="min-w-0 flex-1">
               <NameHeading
-                className={`${titleSizeClass} font-extrabold tracking-tight inline-flex items-center gap-1.5 justify-center ${
-                  cfg.header_layout === 'split' ? 'sm:justify-start' : ''
+                className={`profile-sim-name min-w-0 max-w-full flex-wrap break-words [overflow-wrap:anywhere] ${titleSizeClass} font-extrabold tracking-tight inline-flex items-center gap-1.5 justify-center ${
+                  cfg.header_layout === 'split' && !simulateResponsive ? 'sm:justify-start' : ''
                 }`}
                 style={{ color: theme.textPrimary }}
               >
-                <span>{displayName}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{displayName}</span>
                 {cfg.show_verified_badge && (
                   <BadgeCheck className="h-5 w-5 shrink-0" style={{ color: accent }} aria-label="Verified" />
                 )}
@@ -398,7 +401,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
 
               {page.headline && (
                 <p
-                  className={`mt-1 ${compact ? 'text-xs' : 'text-sm sm:text-base'} font-semibold max-w-lg ${
+                  className={`profile-sim-headline mt-1 ${compact ? 'text-xs' : 'text-sm sm:text-base'} font-semibold max-w-lg ${
                     cfg.header_layout === 'centered' ? 'mx-auto' : ''
                   }`}
                   style={{ color: accent }}
@@ -408,8 +411,8 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
               )}
 
               <div
-                className={`mt-2 flex flex-wrap items-center gap-2 text-xs font-medium ${
-                  cfg.header_layout === 'split' ? 'justify-center sm:justify-start' : 'justify-center'
+                className={`profile-sim-location mt-2 flex flex-wrap items-center gap-2 text-xs font-medium ${
+                  cfg.header_layout === 'split' && !simulateResponsive ? 'justify-center sm:justify-start' : 'justify-center'
                 }`}
                 style={{ color: theme.textSecondary }}
               >
@@ -434,8 +437,8 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
 
           {page.bio && (
             <p
-              className={`mt-3.5 leading-relaxed ${compact ? 'text-xs' : 'text-sm'} ${
-                cfg.header_layout === 'split' ? 'text-center sm:text-start' : 'text-center mx-auto max-w-lg'
+              className={`profile-sim-bio mt-3.5 leading-relaxed ${compact ? 'text-xs' : 'text-sm'} ${
+                cfg.header_layout === 'split' ? simulateResponsive ? 'text-center' : 'text-center sm:text-start' : 'text-center mx-auto max-w-lg'
               }`}
               style={{ color: theme.textSecondary }}
             >
@@ -577,7 +580,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
 
               {/* Egyptian Payment Copy Chips */}
               {(page.instapay || page.vodafone_cash) && (
-                <div className="pt-2 grid gap-2.5 sm:grid-cols-2">
+                <div className={`pt-2 grid gap-2.5 ${simulateResponsive ? 'profile-sim-payment-grid' : 'sm:grid-cols-2'}`}>
                   {page.instapay && (
                     <button
                       type="button"
@@ -711,7 +714,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
                     <Globe className="h-4 w-4" style={{ color: accent }} aria-hidden="true" />
                     {isAr ? 'المشاريع والأعمال' : 'Portfolio & Projects'}
                   </h2>
-                  <div className={`grid gap-3 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
+                  <div className={`grid gap-3 ${compact ? `grid-cols-1 ${simulateResponsive ? 'profile-sim-project-grid' : ''}` : 'sm:grid-cols-2'}`}>
                     {page.projects.map((proj) => (
                       <div
                         key={proj.id}
@@ -787,7 +790,7 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
               )}
 
               {(page.languages.length > 0 || page.certifications.length > 0) && (
-                <div className={`grid gap-4 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
+                <div className={`grid gap-4 ${compact ? `grid-cols-1 ${simulateResponsive ? 'profile-sim-secondary-grid' : ''}` : 'sm:grid-cols-2'}`}>
                   {page.languages.length > 0 && (
                     <section>
                       <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold" style={{ color: theme.textPrimary }}>

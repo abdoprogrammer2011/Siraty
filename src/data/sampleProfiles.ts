@@ -1,4 +1,4 @@
-import { SiratyPage } from '../types/siraty';
+import { PageType, SiratyPage } from '../types/siraty';
 
 const now = new Date().toISOString();
 
@@ -272,7 +272,12 @@ export const SAMPLE_PROFILES: SiratyPage[] = [
   },
 ];
 
-export function createEmptyPage(userId: string, locale: 'ar' | 'en', username?: string): SiratyPage {
+export function createEmptyPage(
+  userId: string,
+  locale: 'ar' | 'en',
+  username?: string,
+  pageType: PageType = 'personal'
+): SiratyPage {
   const rand = Math.random().toString(36).slice(2, 6);
   const nowStr = new Date().toISOString();
   const isAr = locale === 'ar';
@@ -280,7 +285,8 @@ export function createEmptyPage(userId: string, locale: 'ar' | 'en', username?: 
     id: `page-${Date.now()}-${rand}`,
     user_id: userId,
     username: username || `user-${rand}`,
-    mode: 'both',
+    page_type: pageType,
+    mode: pageType === 'store' ? 'bio' : 'both',
     locale,
     is_published: true,
     hide_watermark: false,

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { Download, Image as ImageIcon, Smartphone, X } from 'lucide-react';
 import { SiratyPage } from '../types/siraty';
@@ -159,7 +160,7 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
     downloadVCard(page);
     onTrackEvent?.('vcard');
   };
-  return (
+  return createPortal(
     <div className="modal-viewport-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70">
       <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="modal-viewport-panel w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
@@ -328,6 +329,7 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
           <button type="button" onClick={downloadCard} className="min-h-11 rounded-xl border border-slate-300 text-sm font-bold">{isAr ? 'تنزيل جهة الاتصال' : 'Download vCard'}</button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 };

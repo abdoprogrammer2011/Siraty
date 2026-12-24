@@ -1,6 +1,7 @@
 export type Locale = 'ar' | 'en';
 export type LanguageMode = 'ar' | 'en' | 'bilingual';
 export type PageMode = 'bio' | 'cv' | 'both';
+export type PageType = 'personal' | 'store';
 export type UserRole = 'user' | 'admin';
 export type ButtonStyle = 'rounded' | 'pill' | 'sharp' | 'brutal';
 export type CardStyle = 'solid' | 'outline' | 'soft' | 'glass';
@@ -133,6 +134,7 @@ export interface SiratyPage {
   id: string;
   user_id: string;
   username: string;
+  page_type?: PageType;
   mode: PageMode;
   locale: Locale;
   is_published: boolean;
@@ -255,6 +257,74 @@ export interface LeadRecord {
   message: string;
   status: 'new' | 'contacted' | 'archived';
   created_at: string;
+}
+
+export type StoreProductType = 'physical' | 'digital';
+export type StorePaymentMethod = 'cash_on_delivery' | 'instapay' | 'vodafone_cash';
+export type StoreOrderStatus =
+  | 'new'
+  | 'awaiting_payment'
+  | 'paid'
+  | 'processing'
+  | 'shipped'
+  | 'completed'
+  | 'cancelled';
+
+export interface StoreProduct {
+  id: string;
+  page_id: string;
+  name: string;
+  section_name: string;
+  description: string;
+  product_type: StoreProductType;
+  price: number;
+  image_url: string;
+  is_active: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StoreOrderItem {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  product_name: string;
+  product_type: StoreProductType;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  created_at: string;
+}
+
+export interface StoreOrder {
+  id: string;
+  order_number: number;
+  page_id: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_email: string;
+  shipping_address: string;
+  customer_note: string;
+  payment_method: StorePaymentMethod;
+  status: StoreOrderStatus;
+  total_amount: number;
+  receipt_uploaded_at: string | null;
+  created_at: string;
+  updated_at: string;
+  items: StoreOrderItem[];
+}
+
+export interface NewStoreOrder {
+  page_id: string;
+  items: Array<{ product_id: string; quantity: number }>;
+  customer_name: string;
+  customer_phone: string;
+  customer_email: string;
+  shipping_address: string;
+  customer_note: string;
+  payment_method: StorePaymentMethod;
+  honeypot?: string;
 }
 
 export interface PageEventSummary {

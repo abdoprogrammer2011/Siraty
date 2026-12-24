@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -17,8 +17,11 @@ import {
   MoreHorizontal,
   LayoutDashboard,
   ShieldCheck,
+  Minus,
+  Plus,
+  ShoppingBag,
 } from 'lucide-react';
-import { SiratyPage } from '../types/siraty';
+import { SiratyPage, StoreProduct } from '../types/siraty';
 import { supabase } from '../lib/supabase';
 import { getPublicSiteUrl } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -31,8 +34,18 @@ import { InfoTab } from '../components/builder/InfoTab';
 import { LinksTab } from '../components/builder/LinksTab';
 import { CvTab } from '../components/builder/CvTab';
 import { DesignTab } from '../components/builder/DesignTab';
+import { StoreProductsTab } from '../components/builder/StoreProductsTab';
+import { Storefront } from '../components/Storefront';
+import { listStoreProducts } from '../lib/dataService';
 
-type EditorTabId = 'ai' | 'info' | 'links' | 'cv' | 'design' | 'share';
+type EditorTabId = 'ai' | 'info' | 'links' | 'cv' | 'design' | 'share' | 'store';
+type PreviewDevice = 'mobile' | 'laptop';
+type PreviewSize = { width: string; height: string };
+
+const DEFAULT_PREVIEW_SIZES: Record<PreviewDevice, PreviewSize> = {
+  mobile: { width: '390', height: '844' },
+  laptop: { width: '1366', height: '768' },
+};
 
 export const BuilderPage: React.FC = () => {
   const { pageId } = useParams();
@@ -46,9 +59,13 @@ export const BuilderPage: React.FC = () => {
   const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
   const [page, setPage] = useState<SiratyPage | null>(null);
+  const [previewProducts, setPreviewProducts] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<EditorTabId>('ai');
-  const [previewDevice, setPreviewDevice] = useState<'mobile' | 'desktop'>('mobile');
+  const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('mobile');
+  const [previewSizes, setPreviewSizes] = useState<Record<PreviewDevice, PreviewSize>>(DEFAULT_PREVIEW_SIZES);
+  const [previewZoom, setPreviewZoom] = useState(100);
+  const [previewStageSize, setPreviewStageSize] = useState({ width: 0, height: 0 });
   const [wideEditor, setWideEditor] = useState(false);
   const [mobilePane, setMobilePane] = useState<'editor' | 'preview'>('editor');
   const [saving, setSaving] = useState(false);
@@ -71,6 +88,76 @@ export const BuilderPage: React.FC = () => {
   }, [page?.id]);
   const pageRef = useRef<SiratyPage | null>(null);
   const saveBlockedRef = useRef(false);
+  const previewStageRef = useRef<HTMLDivElement>(null);
+  const handlePreviewProductsChange = useCallback((products: StoreProduct[]) => {
+    setPreviewProducts(products);
+  }, []);
+
+  useEffect(() => {
+    if (!page || page.page_type !== 'store') {
+      setPreviewProducts([]);
+      return;
+    }
+    let active = true;
+    listStoreProducts(page.id)
+      .then((products) => {
+        if (active) setPreviewProducts(products);
+      })
+      .catch((error: unknown) => {
+        if (active) setSaveError(error instanceof Error ? error.message : 'Could not load store products');
+      });
+    return () => {
+      active = false;
+    };
+  }, [page?.id, page?.page_type]);
+
+  useEffect(() => {
+    const stage = previewStageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setPreviewStageSize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      });
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [mobilePane, previewDevice]);
+
+  const previewSize = previewSizes[previewDevice];
+  const defaultPreviewSize = DEFAULT_PREVIEW_SIZES[previewDevice];
+  const sizeLimits = previewDevice === 'mobile'
+    ? { minWidth: 280, maxWidth: 600, minHeight: 420, maxHeight: 1200 }
+    : { minWidth: 800, maxWidth: 2560, minHeight: 600, maxHeight: 1600 };
+  const viewportWidth = Math.min(sizeLimits.maxWidth, Math.max(sizeLimits.minWidth, Number(previewSize.width) || Number(defaultPreviewSize.width)));
+  const viewportHeight = Math.min(sizeLimits.maxHeight, Math.max(sizeLimits.minHeight, Number(previewSize.height) || Number(defaultPreviewSize.height)));
+  const frameExtraWidth = 32;
+  const frameExtraHeight = previewDevice === 'mobile' ? 56 : 88;
+  const frameWidth = viewportWidth + frameExtraWidth;
+  const frameHeight = viewportHeight + frameExtraHeight;
+  const fitScale = previewStageSize.width > 0 && previewStageSize.height > 0
+    ? Math.min(
+        1,
+        (previewStageSize.width - 24) / frameWidth,
+        (previewStageSize.height - 24) / frameHeight,
+      )
+    : 0.5;
+  const deviceScale = Math.max(0.1, fitScale * previewZoom / 100);
+
+  const updatePreviewDimension = (key: keyof PreviewSize, value: string) => {
+    setPreviewSizes((current) => ({
+      ...current,
+      [previewDevice]: { ...current[previewDevice], [key]: value },
+    }));
+  };
+
+  const normalizePreviewDimension = (key: keyof PreviewSize) => {
+    const fallback = Number(defaultPreviewSize[key]);
+    const value = Math.round(Number(previewSize[key]) || fallback);
+    const minimum = key === 'width' ? sizeLimits.minWidth : sizeLimits.minHeight;
+    const maximum = key === 'width' ? sizeLimits.maxWidth : sizeLimits.maxHeight;
+    updatePreviewDimension(key, String(Math.min(maximum, Math.max(minimum, value))));
+  };
 
   const draftKey = (id: string) => `siraty-builder-draft-${id}`;
   const readDraft = (id: string): SiratyPage | null => {
@@ -267,6 +354,9 @@ export const BuilderPage: React.FC = () => {
     { id: 'cv', label: t.tabCv, icon: FileText },
     { id: 'design', label: t.tabDesign, icon: Palette },
     { id: 'share', label: t.tabShare, icon: QrCode },
+    ...(page.page_type === 'store'
+      ? [{ id: 'store' as const, label: isAr ? 'المتجر' : 'Store', icon: ShoppingBag }]
+      : []),
   ];
 
   const activeTabIndex = Math.max(0, tabs.findIndex((item) => item.id === tab));
@@ -479,39 +569,95 @@ export const BuilderPage: React.FC = () => {
               {tab === 'cv' && <CvTab page={page} onChange={applyUpdates} />}
               {tab === 'design' && <DesignTab page={page} onChange={applyUpdates} />}
               {tab === 'share' && <ShareCardPanel page={page} compact />}
+              {tab === 'store' && page.page_type === 'store' && (
+                <StoreProductsTab page={page} onProductsChange={handlePreviewProductsChange} />
+              )}
             </section>
           </div>
         </div>
 
         <div
           className={`builder-preview-pane relative flex min-w-0 flex-col items-center overflow-hidden p-4 sm:p-6 lg:col-span-6 xl:col-span-7 ${
-            mobilePane === 'editor' ? 'hidden lg:flex' : 'flex'
+            mobilePane === 'editor'
+              ? 'hidden lg:flex'
+              : 'flex builder-preview-pane--mobile-preview'
           }`}
         >
-          <div className="builder-preview-toolbar sticky top-0 z-20 mb-4 flex w-full max-w-[780px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="builder-live-dot h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900">{isAr ? 'معاينة صفحتك' : 'Profile preview'}</p>
-                <p className="hidden truncate text-xs text-slate-500 sm:block">
-                  {isAr ? 'تتحدث مع تعديلاتك' : 'Updates as you edit'}
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="builder-device-switch" role="group" aria-label={isAr ? 'حجم المعاينة' : 'Preview size'}>
-                <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className="builder-device-button">
-                  <Smartphone className="h-4 w-4" aria-hidden="true" />
-                  <span>{t.previewMobile}</span>
-                </button>
-                <button type="button" onClick={() => setPreviewDevice('desktop')} aria-pressed={previewDevice === 'desktop'} className="builder-device-button">
-                  <Monitor className="h-4 w-4" aria-hidden="true" />
-                  <span>{t.previewDesktop}</span>
-                </button>
+          <div className="builder-preview-toolbar sticky top-0 z-20 mb-4 w-full max-w-[900px] rounded-2xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="builder-live-dot h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">{isAr ? 'معاينة صفحتك' : 'Profile preview'}</p>
+                  <p className="hidden truncate text-xs text-slate-500 sm:block">
+                    {isAr ? 'عرض فعلي بمقاس الشاشة المحدد' : 'Rendered at the selected viewport size'}
+                  </p>
+                </div>
               </div>
               <a href={`/${page.username}`} target="_blank" rel="noopener noreferrer" className="builder-open-page" aria-label={isAr ? 'فتح الصفحة العامة في نافذة جديدة' : 'Open public profile in a new tab'}>
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
               </a>
+            </div>
+            <div className="builder-preview-controls mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <div className="builder-device-switch" role="group" aria-label={isAr ? 'نوع الجهاز' : 'Device type'}>
+                <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className="builder-device-button">
+                  <Smartphone className="h-4 w-4" aria-hidden="true" />
+                  <span>{isAr ? 'موبايل' : 'Mobile'}</span>
+                </button>
+                <button type="button" onClick={() => setPreviewDevice('laptop')} aria-pressed={previewDevice === 'laptop'} className="builder-device-button">
+                  <Monitor className="h-4 w-4" aria-hidden="true" />
+                  <span>{isAr ? 'لابتوب' : 'Laptop'}</span>
+                </button>
+              </div>
+              <div className="builder-size-controls" dir="ltr">
+                <label>
+                  <span>{isAr ? 'العرض' : 'Width'}</span>
+                  <input
+                    type="number"
+                    data-builder-preview-control
+                    min={sizeLimits.minWidth}
+                    max={sizeLimits.maxWidth}
+                    aria-label={isAr ? 'عرض الشاشة بالبكسل' : 'Viewport width in pixels'}
+                    value={previewSize.width}
+                    onChange={(event) => updatePreviewDimension('width', event.target.value)}
+                    onBlur={() => normalizePreviewDimension('width')}
+                  />
+                </label>
+                <span aria-hidden="true">×</span>
+                <label>
+                  <span>{isAr ? 'الارتفاع' : 'Height'}</span>
+                  <input
+                    type="number"
+                    data-builder-preview-control
+                    min={sizeLimits.minHeight}
+                    max={sizeLimits.maxHeight}
+                    aria-label={isAr ? 'ارتفاع الشاشة بالبكسل' : 'Viewport height in pixels'}
+                    value={previewSize.height}
+                    onChange={(event) => updatePreviewDimension('height', event.target.value)}
+                    onBlur={() => normalizePreviewDimension('height')}
+                  />
+                </label>
+                <span className="text-xs text-slate-500">px</span>
+              </div>
+              <div className="builder-zoom-controls" dir="ltr" role="group" aria-label={isAr ? 'تكبير المعاينة' : 'Preview zoom'}>
+                <button type="button" onClick={() => setPreviewZoom((value) => Math.max(50, value - 10))} aria-label={isAr ? 'تصغير المعاينة' : 'Zoom out'}>
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <input
+                  type="range"
+                  data-builder-preview-control
+                  min="50"
+                  max="160"
+                  step="10"
+                  value={previewZoom}
+                  aria-label={isAr ? 'مستوى تكبير المعاينة' : 'Preview zoom level'}
+                  onChange={(event) => setPreviewZoom(Number(event.target.value))}
+                />
+                <button type="button" onClick={() => setPreviewZoom((value) => Math.min(160, value + 10))} aria-label={isAr ? 'تكبير المعاينة' : 'Zoom in'}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <span>{previewZoom}%</span>
+              </div>
             </div>
           </div>
           {(page.language_mode ?? 'ar') === 'bilingual' && (
@@ -529,28 +675,51 @@ export const BuilderPage: React.FC = () => {
               ))}
             </div>
           )}
-          {previewDevice === 'mobile' ? (
-            <div className="builder-device-frame relative my-auto w-full max-w-[390px] rounded-[2rem] border p-2">
-              <div className="mx-auto mb-2 h-1.5 w-16 rounded-full bg-slate-300" />
-              <div className="builder-device-screen overflow-y-auto rounded-[1.5rem] bg-white">
-                <ProfileRenderer page={page} compact displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
+          <div ref={previewStageRef} className="builder-preview-stage min-h-0 w-full max-w-[900px] flex-1">
+            <div
+              className="builder-preview-scale-wrapper"
+              style={{ width: frameWidth * deviceScale, height: frameHeight * deviceScale }}
+            >
+              <div
+                className={`builder-preview-device builder-preview-device--${previewDevice}`}
+                style={{
+                  width: frameWidth,
+                  height: frameHeight,
+                  transform: `scale(${deviceScale})`,
+                }}
+              >
+                {previewDevice === 'mobile' ? (
+                  <div className="builder-phone-frame">
+                    <div className="builder-phone-status" aria-hidden="true"><span /></div>
+                    <div className="builder-device-screen" style={{ width: viewportWidth, height: viewportHeight }}>
+                      {page.page_type === 'store' ? (
+                        <Storefront page={page} products={previewProducts} preview />
+                      ) : (
+                        <ProfileRenderer page={page} compact simulateResponsive displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="builder-laptop-frame">
+                    <div className="builder-laptop-display">
+                      <div dir="ltr" className="builder-laptop-toolbar">
+                        <span /><span /><span />
+                        <div>{publicHost}/{page.username}</div>
+                      </div>
+                      <div className="builder-device-screen" style={{ width: viewportWidth, height: viewportHeight }}>
+                        {page.page_type === 'store' ? (
+                          <Storefront page={page} products={previewProducts} preview />
+                        ) : (
+                          <ProfileRenderer page={page} compact simulateResponsive displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
+                        )}
+                      </div>
+                    </div>
+                    <div className="builder-laptop-base" aria-hidden="true" />
+                  </div>
+                )}
               </div>
             </div>
-          ) : (
-            <div className="builder-desktop-frame my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              <div dir="ltr" className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="ms-3 flex-1 truncate rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono text-slate-600">
-                  {publicHost}/{page.username}
-                </span>
-              </div>
-              <div className="max-h-[650px] overflow-y-auto">
-                <ProfileRenderer page={page} compact displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
-              </div>
-            </div>
-          )}
+          </div>
         </div>
 
       </main>

@@ -134,6 +134,16 @@ function trunc(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
   return `${value}…`;
 }
 
+function readableTextColor(hex: string) {
+  const channels = hex.match(/[a-f\d]{2}/gi)?.map((value) => parseInt(value, 16) / 255);
+  if (!channels || channels.length < 3) return '#0f172a';
+  const [red, green, blue] = channels.map((value) =>
+    value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  );
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance > 0.45 ? '#0f172a' : '#f8fafc';
+}
+
 async function loadImage(url?: string): Promise<HTMLImageElement | null> {
   if (!url || (!/^https?:/i.test(url) && !/^data:image\//i.test(url))) return null;
   return new Promise((resolve) => {
@@ -259,97 +269,139 @@ export async function renderCardCanvas(
     ctx.arc(width - 70, 90, 250, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-    if (fields.showAvatar && data.settings?.avatarShape !== 'hidden') circleImage(
-      ctx,
-      avatar,
-      data.rtl ? 90 : 760,
-      175,
-      174,
-      data.settings?.avatarShape ?? 'squircle',
-      data.settings?.avatarFrame ?? 'none',
-      data.accent
-    );
+    const avatarSize = portrait ? 144 : 150;
+    const avatarX = portrait
+      ? (width - avatarSize) / 2
+      : data.rtl ? 72 : width - avatarSize - 72;
+    const avatarY = portrait ? 86 : 144;
+    if (fields.showAvatar && data.settings?.avatarShape !== 'hidden') {
+      circleImage(
+        ctx,
+        avatar,
+        avatarX,
+        avatarY,
+        avatarSize,
+        data.settings?.avatarShape ?? 'squircle',
+        data.settings?.avatarFrame ?? 'none',
+        data.accent
+      );
+    }
 
-    ctx.textAlign = data.rtl ? 'right' : 'left';
+    ctx.textAlign = portrait ? 'center' : data.rtl ? 'right' : 'left';
     ctx.direction = data.rtl ? 'rtl' : 'ltr';
-    ctx.fillStyle = '#0f172a';
-    const textX = data.rtl ? 720 : 300;
-    const maxWidth = data.rtl ? 620 : 630;
+    const surfaceColor = preset === 'midnight_foil'
+      ? '#09090b'
+      : preset === 'bento_grid' || preset === 'glass_aura'
+        ? data.settings?.surfaceColor ?? '#ffffff'
+        : data.background;
+    const textColor = data.settings?.textColorMode === 'light'
+      ? '#f8fafc'
+      : data.settings?.textColorMode === 'dark'
+        ? '#0f172a'
+        : readableTextColor(surfaceColor);
+    ctx.fillStyle = textColor;
+    const textX = portrait ? width / 2 : data.rtl ? width - 72 : 72;
+    const maxWidth = portrait ? width - 104 : width - avatarSize - 190;
+    let textY = portrait ? avatarY + avatarSize + 62 : 235;
     if (fields.showName) {
-      ctx.font = `${data.rtl ? '700' : '700'} 58px Cairo, Arial`;
-      wrapText(ctx, data.name, maxWidth, 2).forEach((line, i) => ctx.fillText(trunc(ctx, line, maxWidth), textX, 250 + i * 68));
+      ctx.font = `700 ${portrait ? 44 : 50}px Cairo, Arial`;
+      const lines = wrapText(ctx, data.name, maxWidth, 2);
+      const lineHeight = portrait ? 56 : 60;
+      lines.forEach((line, index) => ctx.fillText(trunc(ctx, line, maxWidth), textX, textY + index * lineHeight));
+      textY += lines.length * lineHeight + 18;
     }
     if (fields.showHeadline) {
       ctx.fillStyle = data.accent;
-      ctx.font = '600 31px Inter, Arial';
-      ctx.fillText(trunc(ctx, data.headline, maxWidth), textX, 390);
+      ctx.font = `600 ${portrait ? 25 : 28}px Inter, Arial`;
+      const lines = wrapText(ctx, data.headline, maxWidth, 2);
+      const lineHeight = portrait ? 34 : 38;
+      lines.forEach((line, index) => ctx.fillText(trunc(ctx, line, maxWidth), textX, textY + index * lineHeight));
+      textY += lines.length * lineHeight + 12;
     }
     if (fields.showLocation) {
-      ctx.fillStyle = '#334155';
-      ctx.font = '600 24px Cairo, Arial';
+      ctx.fillStyle = textColor === '#f8fafc' ? '#cbd5e1' : '#334155';
+      ctx.font = `600 ${portrait ? 20 : 22}px Cairo, Arial`;
       const location = [data.location, data.availability].filter(Boolean).join(' • ');
-      ctx.fillText(trunc(ctx, location, maxWidth), textX, 438);
+      if (location) ctx.fillText(trunc(ctx, location, maxWidth), textX, textY);
     }
     if (fields.showBadge) {
+      const badgeWidth = 174;
+      const badgeHeight = 46;
+      const badgeX = portrait
+        ? (width - badgeWidth) / 2
+        : data.rtl ? 72 : width - badgeWidth - 72;
+      const badgeY = height - badgeHeight - 30;
       ctx.fillStyle = data.accent;
-      roundedRect(ctx, data.rtl ? 90 : 760, 565, 174, 46, 23);
+      roundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 23);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
       ctx.font = '700 20px Cairo, Arial';
-      ctx.fillText('Siraty | سيرتي', data.rtl ? 177 : 847, 596);
+      ctx.fillText('Siraty | سيرتي', badgeX + badgeWidth / 2, badgeY + 30);
     }
   } else {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = data.accent;
     ctx.fillRect(0, 0, 34, height);
+    const qrSize = portrait ? 278 : 278;
+    const qrX = portrait ? (width - qrSize) / 2 : 102;
+    const qrY = portrait ? 100 : 170;
     if (fields.showQr) {
       const qrData = await QRCode.toDataURL(data.url, { width: 380, margin: 3, errorCorrectionLevel: 'H', color: { dark: '#000000', light: '#ffffff' } });
       const qrImage = await loadImage(qrData);
       ctx.fillStyle = '#fff';
-      roundedRect(ctx, 76, 85, 330, 330, data.settings?.qrStyle === 'rounded_tile' ? 32 : data.settings?.qrStyle === 'bordered_badge' ? 18 : 0);
+      roundedRect(ctx, qrX - 26, qrY - 26, qrSize + 52, qrSize + 52, data.settings?.qrStyle === 'rounded_tile' ? 32 : data.settings?.qrStyle === 'bordered_badge' ? 18 : 0);
       ctx.fill();
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 4;
       ctx.stroke();
-      if (qrImage) ctx.drawImage(qrImage, 102, 111, 278, 278);
+      if (qrImage) ctx.drawImage(qrImage, qrX, qrY, qrSize, qrSize);
     }
     ctx.direction = data.rtl ? 'rtl' : 'ltr';
-    ctx.textAlign = data.rtl ? 'right' : 'left';
+    ctx.textAlign = portrait ? 'center' : data.rtl ? 'right' : 'left';
     ctx.fillStyle = '#0f172a';
-    ctx.font = '700 34px Inter, Arial';
+    ctx.font = `${portrait ? '600 27px Cairo' : '700 30px Inter'}, Arial`;
     const link = data.url.replace(/^https?:\/\/(www\.)?/, '').replace(/:\d+(\/|$)/, '$1');
-    ctx.fillText(trunc(ctx, link, 470), data.rtl ? 930 : 470, 205);
+    const linkWidth = portrait ? width - 96 : 470;
+    const linkLines = wrapText(ctx, link.replace(/([./_-])/g, '$1 '), linkWidth, 2);
+    const linkX = portrait ? width / 2 : data.rtl ? width - 92 : 470;
+    const linkStartY = portrait ? 505 : 190;
+    linkLines.forEach((line, index) => ctx.fillText(trunc(ctx, line, linkWidth), linkX, linkStartY + index * 38));
     if (fields.showUrl) {
       ctx.fillStyle = '#475569';
-      ctx.font = '500 24px Inter, Arial';
-      ctx.fillText(trunc(ctx, 'Scan to open', 470), data.rtl ? 930 : 470, 248);
+      ctx.font = `500 ${portrait ? 20 : 22}px Inter, Arial`;
+      ctx.fillText('Scan to open', linkX, linkStartY + linkLines.length * 38 + 4);
     }
     if (fields.showNfcIcon) {
+      const nfcX = portrait ? width / 2 : data.rtl ? width - 148 : 515;
+      const nfcY = portrait ? 690 : 430;
       ctx.strokeStyle = data.accent;
       ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.arc(data.rtl ? 875 : 515, 430, 46, -1.2, 1.2);
+      ctx.arc(nfcX, nfcY, 46, -1.2, 1.2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(data.rtl ? 875 : 515, 430, 24, -1.2, 1.2);
+      ctx.arc(nfcX, nfcY, 24, -1.2, 1.2);
       ctx.stroke();
       if (data.settings?.nfcStyle === 'label') {
         ctx.fillStyle = data.accent;
         ctx.font = '700 20px Inter, Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('Tap NFC', data.rtl ? 875 : 515, 500);
+        ctx.fillText('Tap NFC', nfcX, nfcY + 70);
       }
     }
     if (fields.showQuickContact) {
+      const contactWidth = portrait ? width - 96 : 470;
+      const contactX = portrait ? 48 : 470;
+      const contactY = portrait ? 850 : 500;
       ctx.fillStyle = '#f1f5f9';
-      roundedRect(ctx, 470, 500, 470, 68, 34);
+      roundedRect(ctx, contactX, contactY, contactWidth, 68, 24);
       ctx.fill();
       ctx.fillStyle = '#334155';
-      ctx.font = '600 22px Inter, Arial';
+      ctx.font = `600 ${portrait ? 18 : 22}px Inter, Arial`;
       ctx.textAlign = 'center';
-      ctx.fillText(trunc(ctx, [data.whatsapp ? `WhatsApp` : '', data.phone, data.instapay ? `InstaPay ${data.instapay}` : ''].filter(Boolean).join('  •  '), 430), 705, 545);
+      ctx.fillText(trunc(ctx, [data.whatsapp ? `WhatsApp` : '', data.phone, data.instapay ? `InstaPay ${data.instapay}` : ''].filter(Boolean).join('  •  '), contactWidth - 40), contactX + contactWidth / 2, contactY + 42);
     }
   }
   ctx.textAlign = 'start';

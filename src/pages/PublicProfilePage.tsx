@@ -1,10 +1,11 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, Ban } from 'lucide-react';
-import { Locale, SiratyPage } from '../types/siraty';
-import { getPublicPageByUsername, recordPageEvent } from '../lib/dataService';
+import { Locale, SiratyPage, StoreProduct } from '../types/siraty';
+import { getPublicPageByUsername, listStoreProducts, recordPageEvent } from '../lib/dataService';
 import { useI18n } from '../lib/i18n';
 import { PublicProfileView } from '../components/PublicProfileView';
+import { Storefront } from '../components/Storefront';
 const ShareCardModal = lazy(() => import('../components/ShareCardModal').then((module) => ({ default: module.ShareCardModal })));
 
 const trackProfileEvent = (
@@ -22,6 +23,7 @@ export const PublicProfilePage: React.FC = () => {
   const { t, locale } = useI18n();
   const isAr = locale === 'ar';
   const [page, setPage] = useState<SiratyPage | null>(null);
+  const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
   const [displayLocale, setDisplayLocale] = useState<Locale>('ar');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -32,9 +34,15 @@ export const PublicProfilePage: React.FC = () => {
     setLoading(true);
     setLoadError(false);
     getPublicPageByUsername(username)
-      .then((found) => {
+      .then(async (found) => {
         if (!active) return;
         setPage(found);
+        if (found?.page_type === 'store') {
+          const products = await listStoreProducts(found.id);
+          if (active) setStoreProducts(products);
+        } else {
+          setStoreProducts([]);
+        }
         if (found && !found.is_banned) {
           setDisplayLocale(found.language_mode === 'bilingual'
             ? (found.default_locale || found.locale)
@@ -144,19 +152,23 @@ export const PublicProfilePage: React.FC = () => {
 
   return (
     <>
-      <PublicProfileView
-        page={page}
-        displayLocale={displayLocale}
-        onDisplayLocaleChange={setDisplayLocale}
-        onOpenShare={() => setShareOpen(true)}
-        onLinkClick={(linkId, platform) => {
-          trackProfileEvent(page.id, platform === 'whatsapp' ? 'whatsapp' : 'click', linkId);
-        }}
-        onActionEvent={(ev) => {
-          trackProfileEvent(page.id, ev);
-        }}
-      />
-      {shareOpen && (
+      {page.page_type === 'store' ? (
+        <Storefront page={page} products={storeProducts} />
+      ) : (
+        <PublicProfileView
+          page={page}
+          displayLocale={displayLocale}
+          onDisplayLocaleChange={setDisplayLocale}
+          onOpenShare={() => setShareOpen(true)}
+          onLinkClick={(linkId, platform) => {
+            trackProfileEvent(page.id, platform === 'whatsapp' ? 'whatsapp' : 'click', linkId);
+          }}
+          onActionEvent={(ev) => {
+            trackProfileEvent(page.id, ev);
+          }}
+        />
+      )}
+      {shareOpen && page.page_type !== 'store' && (
         <Suspense fallback={null}>
           <ShareCardModal page={page} locale={displayLocale} open onClose={() => setShareOpen(false)} />
         </Suspense>

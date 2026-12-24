@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   Check,
@@ -343,7 +344,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({ page, locale, op
   const { locale: appLocale } = useI18n();
   const displayLocale = locale ?? appLocale;
   if (!open || !page) return null;
-  return (
+  return createPortal(
     <div
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm no-print"
       role="dialog"
@@ -370,6 +371,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({ page, locale, op
         </div>
         <ShareCardPanel page={page} locale={displayLocale} />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
