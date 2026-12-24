@@ -38,6 +38,7 @@ npm run dev
 2. افتح **SQL Editor** وشغّل محتوى الملف [`supabase/schema.sql`](./supabase/schema.sql).
    إذا كان المشروع موجودًا بالفعل، شغّل النسخة المحدّثة من الملف لإضافة حماية صفحات الحظر وحدود تحليل السيرة.
 3. لتفعيل صفحات المتاجر، شغّل [`supabase/migrations/20261224160000_store_commerce.sql`](./supabase/migrations/20261224160000_store_commerce.sql) بعد المخطط الأساسي. تضيف الترحيلة المنتجات والطلبات وسياسات RLS ومساحة إيصالات خاصة؛ لا تنشر هذه الميزات قبل تطبيقها.
+   لتفعيل عدّادات الزيارات بأمان مع قيود استحقاق Pro، شغّل أيضًا [`supabase/migrations/20261224170000_allow_validated_page_analytics.sql`](./supabase/migrations/20261224170000_allow_validated_page_analytics.sql).
 4. انسخ `.env.example` إلى `.env` وأضف بيانات مشروعك:
    ```env
    VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co

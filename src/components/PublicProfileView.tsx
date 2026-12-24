@@ -178,7 +178,16 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
     );
     setProjectFilter('all');
     setLightboxProject(null);
-  }, [page]);
+  }, [
+    page.id,
+    page.mode,
+    page.design_config?.default_link_view,
+    page.experiences.length,
+    page.projects.length,
+    page.education.length,
+    page.certifications.length,
+    page.skills.length,
+  ]);
 
   useEffect(() => {
     const updateDock = () => setDockVisible(window.scrollY > 220);
@@ -493,7 +502,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   )}
                 </div>
                 {bio && (
-                  <p className="mx-auto mt-4 max-w-2xl break-words text-sm leading-6 sm:leading-7" style={{ color: theme.textSecondary }}>
+                  <p className={`mx-auto mt-4 max-w-2xl break-words text-sm leading-6 sm:leading-7 ${view === 'bio' ? 'lg:hidden' : ''}`} style={{ color: theme.textSecondary }}>
                     {bio}
                   </p>
                 )}
@@ -569,7 +578,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               </div>
 
               {enabledLinks.length > 0 && (
-                <nav className="mt-4 flex flex-wrap justify-center gap-2 border-t pt-4" style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'روابط التواصل' : 'Social links'}>
+                <nav className={`mt-4 flex flex-wrap justify-center gap-2 border-t pt-4 ${view === 'bio' ? 'lg:hidden' : ''}`} style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'روابط التواصل' : 'Social links'}>
                   {enabledLinks.slice(0, 8).map((link) => (
                     <a
                       key={link.id}
@@ -589,7 +598,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               )}
 
               {(page.instapay || page.vodafone_cash) && (
-                <div className="mt-4 grid gap-2">
+                <div className={`mt-4 grid gap-2 ${view === 'bio' ? 'lg:hidden' : ''}`}>
                   {page.instapay && (
                     <button
                       type="button"
@@ -664,6 +673,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     <p className="mt-1 text-sm" style={{ color: theme.textSecondary }}>
                       {isAr ? 'طرق التواصل ومتابعة أعمالي' : 'Ways to connect and explore my work'}
                     </p>
+                    {bio && (
+                      <p className="mt-3 hidden max-w-3xl text-sm leading-7 lg:block" style={{ color: theme.textSecondary }}>
+                        {bio}
+                      </p>
+                    )}
                   </div>
                   {page.website && safeHref(page.website) && (
                     <a
@@ -680,7 +694,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                 </div>
 
                 {enabledLinks.length > 0 ? (
-                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {enabledLinks.map((link) => {
                       const meta = PLATFORM_META[link.platform];
                       const highlighted = Boolean(link.highlight);
@@ -692,7 +706,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                           rel="noopener noreferrer"
                           onClick={() => onLinkClick(link.id, link.platform)}
                           className={`group flex min-h-24 min-w-0 items-center gap-3 rounded-2xl border p-4 transition-colors hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                            highlighted ? 'sm:col-span-2' : ''
+                            highlighted ? 'sm:col-span-2 xl:col-span-2' : ''
                           }`}
                           style={{
                             background: highlighted ? theme.chipBg : theme.isDark ? 'rgba(255,255,255,0.03)' : '#fff',
@@ -727,6 +741,36 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                   <p className="rounded-2xl border border-dashed p-8 text-center text-sm" style={{ borderColor: theme.cardBorder, color: theme.textSecondary }}>
                     {isAr ? 'لا توجد روابط مضافة بعد' : 'No links have been added yet'}
                   </p>
+                )}
+
+                {(page.instapay || page.vodafone_cash) && (
+                  <section className="mt-7 hidden border-t pt-6 lg:block" style={{ borderColor: theme.cardBorder }} aria-label={isAr ? 'طرق الدفع' : 'Payment details'}>
+                    <h3 className="text-sm font-semibold">{isAr ? 'طرق الدفع' : 'Payment details'}</h3>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {page.instapay && (
+                        <button
+                          type="button"
+                          onClick={() => copyPayment(page.instapay)}
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-start text-xs"
+                          style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                        >
+                          <span className="inline-flex items-center gap-2"><Wallet className="h-4 w-4" aria-hidden="true" />InstaPay</span>
+                          <span dir="ltr" className="truncate font-mono">{page.instapay}</span>
+                        </button>
+                      )}
+                      {page.vodafone_cash && (
+                        <button
+                          type="button"
+                          onClick={() => copyPayment(page.vodafone_cash)}
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-start text-xs"
+                          style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                        >
+                          <span className="inline-flex items-center gap-2"><Phone className="h-4 w-4" aria-hidden="true" />Vodafone Cash</span>
+                          <span dir="ltr" className="truncate font-mono">{page.vodafone_cash}</span>
+                        </button>
+                      )}
+                    </div>
+                  </section>
                 )}
               </section>
             ) : view === 'cv' ? (
@@ -800,7 +844,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                             </div>
                           )}
                         </div>
-                        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:overflow-visible">
+                        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:overflow-visible xl:grid-cols-3">
                           {visibleProjects.map((project) => (
                             <article
                               key={project.id}

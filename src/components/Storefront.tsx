@@ -16,6 +16,9 @@ interface StorefrontProps {
   page: SiratyPage;
   products: StoreProduct[];
   preview?: boolean;
+  productsLoading?: boolean;
+  productsError?: string | null;
+  onRetryProducts?: () => void;
 }
 
 interface CustomerDetails {
@@ -45,7 +48,14 @@ const formatPrice = (value: number, isAr: boolean) =>
 
 const orderCode = (number: number) => `SRT-${String(number).padStart(6, '0')}`;
 
-export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview = false }) => {
+export const Storefront: React.FC<StorefrontProps> = ({
+  page,
+  products,
+  preview = false,
+  productsLoading = false,
+  productsError = null,
+  onRetryProducts,
+}) => {
   const isAr = (page.default_locale || page.locale) === 'ar';
   const [cart, setCart] = useState<Record<string, number>>({});
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -110,7 +120,11 @@ export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview 
 
   const submitOrder = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (preview || !cartItems.length) return;
+    if (!cartItems.length) return;
+    if (preview) {
+      setCheckoutError(isAr ? 'المعاينة لا ترسل طلبات حقيقية.' : 'Preview mode does not place real orders.');
+      return;
+    }
     setSubmitting(true);
     setCheckoutError(null);
     try {
@@ -155,7 +169,7 @@ export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview 
     }
   };
 
-  const checkoutDialog = checkoutOpen && !preview ? createPortal(
+  const checkoutDialog = checkoutOpen ? createPortal(
     <div
       className="modal-viewport-overlay fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(event) => {
@@ -297,6 +311,11 @@ export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
               <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5">{activeProducts.length} {isAr ? 'منتج' : 'products'}</span>
               {page.location && <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5">{page.location}</span>}
+              {page.phone && (
+                <a href={`tel:${page.phone.replace(/[^\d+]/g, '')}`} className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5">
+                  {isAr ? 'اتصل بالمتجر' : 'Call the store'}
+                </a>
+              )}
             </div>
           </div>
         </header>
@@ -307,7 +326,7 @@ export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview 
               <p className="text-xs font-semibold text-emerald-300">{isAr ? 'تسوّق مباشرة' : 'Shop directly'}</p>
               <h2 id="store-products-title" className="mt-1 text-xl font-bold sm:text-2xl">{isAr ? 'المنتجات' : 'Products'}</h2>
             </div>
-            {!preview && cartCount > 0 && (
+            {cartCount > 0 && (
               <button type="button" onClick={() => { setCompletedOrder(null); setCheckoutOpen(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-300 px-4 text-sm font-bold text-slate-950">
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
                 {isAr ? `السلة · ${cartCount}` : `Cart · ${cartCount}`}
@@ -316,7 +335,23 @@ export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview 
             )}
           </div>
 
-          {sections.length === 0 ? (
+          {productsLoading ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-busy="true">
+              <span className="sr-only">{isAr ? 'جارٍ تحميل المنتجات' : 'Loading products'}</span>
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="h-72 animate-pulse rounded-3xl border border-white/10 bg-white/[0.04]" />
+              ))}
+            </div>
+          ) : productsError ? (
+            <div className="rounded-2xl border border-red-300/20 bg-red-300/5 p-4 text-sm text-red-200" role="alert">
+              <p>{productsError}</p>
+              {onRetryProducts && (
+                <button type="button" onClick={onRetryProducts} className="mt-3 min-h-10 rounded-xl border border-red-200/20 px-3 font-semibold text-white">
+                  {isAr ? 'أعد المحاولة' : 'Try again'}
+                </button>
+              )}
+            </div>
+          ) : sections.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-white/15 bg-white/[0.035] p-8 text-center text-sm text-slate-400">
               {preview
                 ? (isAr ? 'أضف منتجات من تبويب المتجر لعرضها هنا.' : 'Add products in the Store tab to preview them here.')
@@ -343,15 +378,13 @@ export const Storefront: React.FC<StorefrontProps> = ({ page, products, preview 
                         </div>
                         {product.description && <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-400">{product.description}</p>}
                         {product.product_type === 'digital' && <p className="mt-2 text-xs text-cyan-200">{isAr ? 'منتج رقمي · التسليم من المتجر بعد مراجعة الطلب' : 'Digital · fulfilled by the seller after order review'}</p>}
-                        {!preview && (
-                          <div className="mt-4 flex items-center justify-between gap-2">
-                            <span className="text-xs text-slate-500">{product.product_type === 'physical' ? (isAr ? 'توصيل متاح' : 'Delivery available') : (isAr ? 'تسليم رقمي' : 'Digital delivery')}</span>
-                            <button type="button" onClick={() => setQuantity(product.id, (cart[product.id] || 0) + 1)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 text-xs font-bold text-emerald-100 hover:bg-emerald-300/20">
-                              <Plus className="h-4 w-4" aria-hidden="true" />{isAr ? 'أضف للسلة' : 'Add to cart'}
-                            </button>
-                          </div>
-                        )}
-                        {!preview && (cart[product.id] || 0) > 0 && (
+                        <div className="mt-4 flex items-center justify-between gap-2">
+                          <span className="text-xs text-slate-500">{product.product_type === 'physical' ? (isAr ? 'توصيل متاح' : 'Delivery available') : (isAr ? 'تسليم رقمي' : 'Digital delivery')}</span>
+                          <button type="button" onClick={() => setQuantity(product.id, (cart[product.id] || 0) + 1)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 text-xs font-bold text-emerald-100 hover:bg-emerald-300/20">
+                            <Plus className="h-4 w-4" aria-hidden="true" />{isAr ? 'أضف للسلة' : 'Add to cart'}
+                          </button>
+                        </div>
+                        {(cart[product.id] || 0) > 0 && (
                           <div className="mt-3 flex items-center justify-end gap-3">
                             <button type="button" onClick={() => setQuantity(product.id, (cart[product.id] || 0) - 1)} aria-label={isAr ? `تقليل كمية ${product.name}` : `Decrease ${product.name} quantity`} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-slate-200"><Minus className="h-4 w-4" aria-hidden="true" /></button>
                             <span className="min-w-6 text-center text-sm font-bold" aria-live="polite">{cart[product.id]}</span>

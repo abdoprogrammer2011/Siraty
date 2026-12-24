@@ -852,39 +852,42 @@ export async function recordPageEvent(
   eventType: 'view' | 'click' | 'whatsapp' | 'vcard' | 'qr_download' | 'card_download',
   targetId?: string
 ): Promise<void> {
-  if (supabase && isSupabaseConfigured) {
-    const { error } = await supabase.rpc('record_page_event', {
-      p_page_id: pageId,
-      p_event_type: eventType,
-      p_target_id: targetId ?? null,
-      p_referrer: typeof document !== 'undefined' ? document.referrer || null : null,
-    });
-    if (error) throw error;
-    return;
-  }
-
-  const events = readLocalEvents();
-  events.push({
-    page_id: pageId,
-    event_type: eventType,
-    target_id: targetId,
-    created_at: new Date().toISOString(),
-  });
-  writeLocalEvents(events);
-
-  const pages = ensureLocalPagesSeeded();
-  const idx = pages.findIndex((p) => p.id === pageId);
-  if (idx >= 0) {
-    if (eventType === 'view') pages[idx].views_count += 1;
-    if (eventType === 'click' || eventType === 'whatsapp') {
-      pages[idx].clicks_count += 1;
-      if (targetId) {
-        pages[idx].links = pages[idx].links.map((l) =>
-          l.id === targetId ? { ...l, clicks: (l.clicks ?? 0) + 1 } : l
-        );
-      }
+  try {
+    if (supabase && isSupabaseConfigured) {
+      await supabase.rpc('record_page_event', {
+        p_page_id: pageId,
+        p_event_type: eventType,
+        p_target_id: targetId ?? null,
+        p_referrer: typeof document !== 'undefined' ? document.referrer || null : null,
+      });
+      return;
     }
-    writeLocalPages(pages);
+
+    const events = readLocalEvents();
+    events.push({
+      page_id: pageId,
+      event_type: eventType,
+      target_id: targetId,
+      created_at: new Date().toISOString(),
+    });
+    writeLocalEvents(events);
+
+    const pages = ensureLocalPagesSeeded();
+    const idx = pages.findIndex((p) => p.id === pageId);
+    if (idx >= 0) {
+      if (eventType === 'view') pages[idx].views_count += 1;
+      if (eventType === 'click' || eventType === 'whatsapp') {
+        pages[idx].clicks_count += 1;
+        if (targetId) {
+          pages[idx].links = pages[idx].links.map((l) =>
+            l.id === targetId ? { ...l, clicks: (l.clicks ?? 0) + 1 } : l
+          );
+        }
+      }
+      writeLocalPages(pages);
+    }
+  } catch {
+    return;
   }
 }
 

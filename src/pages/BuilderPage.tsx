@@ -27,7 +27,6 @@ import { getPublicSiteUrl } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../lib/i18n';
 import { createNewPage, getPageById, listUserPages, savePage } from '../lib/dataService';
-import { ProfileRenderer } from '../components/ProfileRenderer';
 import { ShareCardPanel } from '../components/ShareCardModal';
 import { AiBuilderTab } from '../components/builder/AiBuilderTab';
 import { InfoTab } from '../components/builder/InfoTab';
@@ -35,7 +34,6 @@ import { LinksTab } from '../components/builder/LinksTab';
 import { CvTab } from '../components/builder/CvTab';
 import { DesignTab } from '../components/builder/DesignTab';
 import { StoreProductsTab } from '../components/builder/StoreProductsTab';
-import { Storefront } from '../components/Storefront';
 import { listStoreProducts } from '../lib/dataService';
 
 type EditorTabId = 'ai' | 'info' | 'links' | 'cv' | 'design' | 'share' | 'store';
@@ -45,6 +43,11 @@ type PreviewSize = { width: string; height: string };
 const DEFAULT_PREVIEW_SIZES: Record<PreviewDevice, PreviewSize> = {
   mobile: { width: '390', height: '844' },
   laptop: { width: '1366', height: '768' },
+};
+
+const getPageFingerprint = (page: SiratyPage) => {
+  const { updated_at: _updatedAt, ...content } = page;
+  return JSON.stringify(content);
 };
 
 export const BuilderPage: React.FC = () => {
@@ -60,6 +63,7 @@ export const BuilderPage: React.FC = () => {
 
   const [page, setPage] = useState<SiratyPage | null>(null);
   const [previewProducts, setPreviewProducts] = useState<StoreProduct[]>([]);
+  const [previewProductsLoading, setPreviewProductsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<EditorTabId>('ai');
   const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('mobile');
@@ -86,25 +90,48 @@ export const BuilderPage: React.FC = () => {
   useEffect(() => {
     if (page) setPreviewLocale((page.default_locale || page.locale || 'ar') as 'ar' | 'en');
   }, [page?.id]);
+  useEffect(() => {
+    if (page) setTab(page.page_type === 'store' ? 'store' : 'ai');
+  }, [page?.id, page?.page_type]);
   const pageRef = useRef<SiratyPage | null>(null);
   const saveBlockedRef = useRef(false);
+  const saveInFlightRef = useRef(false);
+  const savePromiseRef = useRef<Promise<void> | null>(null);
+  const persistedFingerprintRef = useRef<string | null>(null);
+  const failedFingerprintRef = useRef<string | null>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
+  const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const handlePreviewProductsChange = useCallback((products: StoreProduct[]) => {
     setPreviewProducts(products);
   }, []);
+  const sendPreviewState = useCallback(() => {
+    if (!page || !previewFrameRef.current?.contentWindow) return;
+    previewFrameRef.current.contentWindow.postMessage({
+      type: 'siraty:preview-update',
+      page,
+      products: previewProducts,
+      productsLoading: previewProductsLoading,
+      displayLocale: previewLocale,
+    }, window.location.origin);
+  }, [page, previewLocale, previewProducts, previewProductsLoading]);
 
   useEffect(() => {
     if (!page || page.page_type !== 'store') {
       setPreviewProducts([]);
+      setPreviewProductsLoading(false);
       return;
     }
     let active = true;
+    setPreviewProductsLoading(true);
     listStoreProducts(page.id)
       .then((products) => {
         if (active) setPreviewProducts(products);
       })
       .catch((error: unknown) => {
         if (active) setSaveError(error instanceof Error ? error.message : 'Could not load store products');
+      })
+      .finally(() => {
+        if (active) setPreviewProductsLoading(false);
       });
     return () => {
       active = false;
@@ -176,6 +203,26 @@ export const BuilderPage: React.FC = () => {
   }, [page]);
 
   useEffect(() => {
+    const handlePreviewMessage = (event: MessageEvent<unknown>) => {
+      if (event.origin !== window.location.origin || event.source !== previewFrameRef.current?.contentWindow) return;
+      if (
+        typeof event.data === 'object' &&
+        event.data !== null &&
+        'type' in event.data &&
+        event.data.type === 'siraty:preview-ready'
+      ) {
+        sendPreviewState();
+      }
+    };
+    window.addEventListener('message', handlePreviewMessage);
+    return () => window.removeEventListener('message', handlePreviewMessage);
+  }, [sendPreviewState]);
+
+  useEffect(() => {
+    sendPreviewState();
+  }, [sendPreviewState]);
+
+  useEffect(() => {
     if (page) localStorage.setItem(draftKey(page.id), JSON.stringify(page));
   }, [page]);
 
@@ -196,19 +243,46 @@ export const BuilderPage: React.FC = () => {
     };
   }, []);
 
+  const saveLatestPage = async (initialPage: SiratyPage, publish = false) => {
+    let baseline = initialPage;
+    while (true) {
+      const snapshot = publish ? { ...baseline, is_published: true } : baseline;
+      const saved = await savePage(snapshot);
+      const latest = pageRef.current;
+      if (!latest || latest.id !== snapshot.id) return;
+      if (getPageFingerprint(latest) !== getPageFingerprint(baseline)) {
+        baseline = latest;
+        continue;
+      }
+
+      pageRef.current = saved;
+      persistedFingerprintRef.current = getPageFingerprint(saved);
+      failedFingerprintRef.current = null;
+      setPage(saved);
+      localStorage.removeItem(draftKey(saved.id));
+      setSavedFlag(true);
+      window.setTimeout(() => setSavedFlag(false), 2400);
+      return;
+    }
+  };
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = pageRef.current;
-      if (!current || saveBlockedRef.current) return;
-      const snapshot = JSON.stringify(current);
-      void savePage(current).then(() => {
-        setSavedFlag(true);
-        if (pageRef.current?.id === current.id && JSON.stringify(pageRef.current) === snapshot) {
-          localStorage.removeItem(draftKey(current.id));
-        }
-        window.setTimeout(() => setSavedFlag(false), 1200);
-      }).catch(async (error) => {
+      if (
+        !current ||
+        saveBlockedRef.current ||
+        saveInFlightRef.current ||
+        getPageFingerprint(current) === persistedFingerprintRef.current ||
+        getPageFingerprint(current) === failedFingerprintRef.current
+      ) return;
+
+      saveInFlightRef.current = true;
+      const savePromise = saveLatestPage(current);
+      savePromiseRef.current = savePromise;
+      void savePromise.catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : '';
+        failedFingerprintRef.current = getPageFingerprint(current);
         if (message.includes('permission') || message.includes('Permission') || message.includes('Authentication required')) {
           saveBlockedRef.current = true;
           setSaveError(isAr
@@ -217,6 +291,7 @@ export const BuilderPage: React.FC = () => {
           return;
         }
         if (message.includes('EMAIL_VERIFICATION_REQUIRED') || message.includes('Email verification')) {
+          saveBlockedRef.current = true;
           try {
             await supabase?.auth.refreshSession();
           } catch {
@@ -228,6 +303,9 @@ export const BuilderPage: React.FC = () => {
           return;
         }
         setSaveError(error instanceof Error ? error.message : 'Auto-save failed');
+      }).finally(() => {
+        saveInFlightRef.current = false;
+        if (savePromiseRef.current === savePromise) savePromiseRef.current = null;
       });
     }, 10_000);
     return () => window.clearInterval(timer);
@@ -245,7 +323,11 @@ export const BuilderPage: React.FC = () => {
     if (!raw) return;
     try {
       const snapshot = JSON.parse(raw) as { page?: SiratyPage };
-      if (snapshot.page && snapshot.page.user_id === user?.id) setPage(snapshot.page);
+      if (snapshot.page && snapshot.page.user_id === user?.id) {
+        pageRef.current = snapshot.page;
+        failedFingerprintRef.current = null;
+        setPage(snapshot.page);
+      }
     } catch {
       setSaveError('Could not restore the previous snapshot');
     }
@@ -273,7 +355,12 @@ export const BuilderPage: React.FC = () => {
         if (pageId) {
           const found = await getPageById(pageId, user.id);
           if (active && found) {
-            setPage(readDraft(found.id) || found);
+            const draft = readDraft(found.id);
+            const current = draft || found;
+            pageRef.current = current;
+            persistedFingerprintRef.current = getPageFingerprint(found);
+            failedFingerprintRef.current = null;
+            setPage(current);
             return;
           }
           if (active) {
@@ -283,11 +370,19 @@ export const BuilderPage: React.FC = () => {
         }
         const existing = await listUserPages(user.id, locale);
         if (existing.length > 0 && active) {
-          setPage(readDraft(existing[0].id) || existing[0]);
+          const draft = readDraft(existing[0].id);
+          const current = draft || existing[0];
+          pageRef.current = current;
+          persistedFingerprintRef.current = getPageFingerprint(existing[0]);
+          failedFingerprintRef.current = null;
+          setPage(current);
           if (!pageId) navigate(`/builder/${existing[0].id}`, { replace: true });
         } else {
           const created = await createNewPage(user.id, locale);
           if (active) {
+            pageRef.current = created;
+            persistedFingerprintRef.current = getPageFingerprint(created);
+            failedFingerprintRef.current = null;
             setPage(created);
             navigate(`/builder/${created.id}`, { replace: true });
           }
@@ -305,25 +400,39 @@ export const BuilderPage: React.FC = () => {
   }, [pageId, user?.id, locale, navigate]);
 
   const applyUpdates = (updates: Partial<SiratyPage>) => {
-    setPage((prev) => (prev ? { ...prev, ...updates } : prev));
+    const current = pageRef.current;
+    if (!current) return;
+    const next = { ...current, ...updates };
+    pageRef.current = next;
+    failedFingerprintRef.current = null;
+    setPage(next);
     setSavedFlag(false);
     setSaveError(null);
   };
 
   const handleSave = async (publish = false) => {
     if (!page) return;
+    if (saveInFlightRef.current && publish && savePromiseRef.current) {
+      try {
+        await savePromiseRef.current;
+      } catch {
+        // Continue with the explicit publish request after the autosave fails.
+      }
+    } else if (saveInFlightRef.current) {
+      return;
+    }
+
+    const current = pageRef.current || page;
+    if (!current || saveInFlightRef.current) return;
     saveBlockedRef.current = false;
-    const snapshot = publish ? { ...page, is_published: true } : page;
+    failedFingerprintRef.current = null;
+    saveInFlightRef.current = true;
     setSaving(true);
     setSaveError(null);
+    const savePromise = saveLatestPage(current, publish);
+    savePromiseRef.current = savePromise;
     try {
-      const saved = await savePage(snapshot);
-      if (pageRef.current?.id === snapshot.id) {
-        setPage(saved);
-        localStorage.removeItem(draftKey(saved.id));
-      }
-      setSavedFlag(true);
-      setTimeout(() => setSavedFlag(false), 2400);
+      await savePromise;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save';
       if (/permission|authentication required/i.test(message)) {
@@ -335,6 +444,8 @@ export const BuilderPage: React.FC = () => {
         setSaveError(message);
       }
     } finally {
+      saveInFlightRef.current = false;
+      if (savePromiseRef.current === savePromise) savePromiseRef.current = null;
       setSaving(false);
     }
   };
@@ -347,17 +458,21 @@ export const BuilderPage: React.FC = () => {
     );
   }
 
-  const tabs: Array<{ id: EditorTabId; label: string; icon: React.FC<{ className?: string }> }> = [
-    { id: 'ai', label: t.tabAi, icon: Sparkles },
-    { id: 'info', label: t.tabInfo, icon: User },
-    { id: 'links', label: t.tabLinks, icon: Link2 },
-    { id: 'cv', label: t.tabCv, icon: FileText },
-    { id: 'design', label: t.tabDesign, icon: Palette },
-    { id: 'share', label: t.tabShare, icon: QrCode },
-    ...(page.page_type === 'store'
-      ? [{ id: 'store' as const, label: isAr ? 'المتجر' : 'Store', icon: ShoppingBag }]
-      : []),
-  ];
+  const tabs: Array<{ id: EditorTabId; label: string; icon: React.FC<{ className?: string }> }> =
+    page.page_type === 'store'
+      ? [
+          { id: 'store', label: isAr ? 'المنتجات والأقسام' : 'Products & sections', icon: ShoppingBag },
+          { id: 'info', label: isAr ? 'هوية المتجر' : 'Store identity', icon: User },
+          { id: 'design', label: t.tabDesign, icon: Palette },
+        ]
+      : [
+          { id: 'ai', label: t.tabAi, icon: Sparkles },
+          { id: 'info', label: t.tabInfo, icon: User },
+          { id: 'links', label: t.tabLinks, icon: Link2 },
+          { id: 'cv', label: t.tabCv, icon: FileText },
+          { id: 'design', label: t.tabDesign, icon: Palette },
+          { id: 'share', label: t.tabShare, icon: QrCode },
+        ];
 
   const activeTabIndex = Math.max(0, tabs.findIndex((item) => item.id === tab));
   const activeTab = tabs[activeTabIndex];
@@ -379,11 +494,14 @@ export const BuilderPage: React.FC = () => {
     requestAnimationFrame(() => document.getElementById(`builder-tab-${nextTab.id}`)?.focus());
   };
 
+  const hasUnsavedChanges = Boolean(page && getPageFingerprint(page) !== persistedFingerprintRef.current);
   const saveLabel = saving
     ? isAr ? 'جارٍ الحفظ' : 'Saving'
     : savedFlag
       ? isAr ? 'تم الحفظ' : 'Saved'
-      : isAr ? 'تعديلات غير محفوظة' : 'Unsaved changes';
+      : hasUnsavedChanges
+        ? isAr ? 'تعديلات غير محفوظة' : 'Unsaved changes'
+        : isAr ? 'كل التعديلات محفوظة' : 'All changes saved';
 
   return (
     <div className="builder-shell flex min-h-[100dvh] flex-col overflow-x-clip" dir={isRTL ? 'rtl' : 'ltr'}>
@@ -598,6 +716,11 @@ export const BuilderPage: React.FC = () => {
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
               </a>
             </div>
+            {!page.is_published && (
+              <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+                {isAr ? 'هذه معاينة خاصة. اضغط «حفظ ونشر» ليظهر الرابط للزوار.' : 'This is a private preview. Choose “Save & publish” to make the link public.'}
+              </p>
+            )}
             <div className="builder-preview-controls mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
               <div className="builder-device-switch" role="group" aria-label={isAr ? 'نوع الجهاز' : 'Device type'}>
                 <button type="button" onClick={() => setPreviewDevice('mobile')} aria-pressed={previewDevice === 'mobile'} className="builder-device-button">
@@ -691,13 +814,15 @@ export const BuilderPage: React.FC = () => {
                 {previewDevice === 'mobile' ? (
                   <div className="builder-phone-frame">
                     <div className="builder-phone-status" aria-hidden="true"><span /></div>
-                    <div className="builder-device-screen" style={{ width: viewportWidth, height: viewportHeight }}>
-                      {page.page_type === 'store' ? (
-                        <Storefront page={page} products={previewProducts} preview />
-                      ) : (
-                        <ProfileRenderer page={page} compact simulateResponsive displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
-                      )}
-                    </div>
+                    <iframe
+                      ref={previewFrameRef}
+                      src="/__preview-frame"
+                      title={isAr ? 'معاينة الصفحة كما يراها الزوار' : 'Visitor view preview'}
+                      className="builder-device-screen"
+                      allow="clipboard-read; clipboard-write"
+                      onLoad={sendPreviewState}
+                      style={{ width: viewportWidth, height: viewportHeight }}
+                    />
                   </div>
                 ) : (
                   <div className="builder-laptop-frame">
@@ -706,13 +831,15 @@ export const BuilderPage: React.FC = () => {
                         <span /><span /><span />
                         <div>{publicHost}/{page.username}</div>
                       </div>
-                      <div className="builder-device-screen" style={{ width: viewportWidth, height: viewportHeight }}>
-                        {page.page_type === 'store' ? (
-                          <Storefront page={page} products={previewProducts} preview />
-                        ) : (
-                          <ProfileRenderer page={page} compact simulateResponsive displayLocale={previewLocale} onOpenShare={() => setTab('share')} />
-                        )}
-                      </div>
+                      <iframe
+                        ref={previewFrameRef}
+                        src="/__preview-frame"
+                        title={isAr ? 'معاينة الصفحة كما يراها الزوار' : 'Visitor view preview'}
+                        className="builder-device-screen"
+                        allow="clipboard-read; clipboard-write"
+                        onLoad={sendPreviewState}
+                        style={{ width: viewportWidth, height: viewportHeight }}
+                      />
                     </div>
                     <div className="builder-laptop-base" aria-hidden="true" />
                   </div>

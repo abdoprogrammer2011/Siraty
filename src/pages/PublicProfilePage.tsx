@@ -13,9 +13,7 @@ const trackProfileEvent = (
   eventType: Parameters<typeof recordPageEvent>[1],
   targetId?: string
 ) => {
-  void recordPageEvent(pageId, eventType, targetId).catch((error: unknown) => {
-    console.error('Unable to record public profile event', error);
-  });
+  void recordPageEvent(pageId, eventType, targetId);
 };
 
 export const PublicProfilePage: React.FC = () => {
@@ -24,6 +22,9 @@ export const PublicProfilePage: React.FC = () => {
   const isAr = locale === 'ar';
   const [page, setPage] = useState<SiratyPage | null>(null);
   const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
+  const [storeProductsLoading, setStoreProductsLoading] = useState(false);
+  const [storeProductsError, setStoreProductsError] = useState(false);
+  const [storeProductsReload, setStoreProductsReload] = useState(0);
   const [displayLocale, setDisplayLocale] = useState<Locale>('ar');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -33,16 +34,13 @@ export const PublicProfilePage: React.FC = () => {
     let active = true;
     setLoading(true);
     setLoadError(false);
+    setStoreProducts([]);
+    setStoreProductsError(false);
     getPublicPageByUsername(username)
-      .then(async (found) => {
+      .then((found) => {
         if (!active) return;
+        setStoreProductsLoading(found?.page_type === 'store');
         setPage(found);
-        if (found?.page_type === 'store') {
-          const products = await listStoreProducts(found.id);
-          if (active) setStoreProducts(products);
-        } else {
-          setStoreProducts([]);
-        }
         if (found && !found.is_banned) {
           setDisplayLocale(found.language_mode === 'bilingual'
             ? (found.default_locale || found.locale)
@@ -66,6 +64,33 @@ export const PublicProfilePage: React.FC = () => {
       active = false;
     };
   }, [username]);
+
+  useEffect(() => {
+    if (!page || page.page_type !== 'store') {
+      setStoreProducts([]);
+      setStoreProductsLoading(false);
+      setStoreProductsError(false);
+      return;
+    }
+
+    let active = true;
+    setStoreProductsLoading(true);
+    setStoreProductsError(false);
+    listStoreProducts(page.id)
+      .then((products) => {
+        if (active) setStoreProducts(products);
+      })
+      .catch(() => {
+        if (active) setStoreProductsError(true);
+      })
+      .finally(() => {
+        if (active) setStoreProductsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page?.id, page?.page_type, storeProductsReload]);
 
   if (loading) {
     return (
@@ -153,7 +178,13 @@ export const PublicProfilePage: React.FC = () => {
   return (
     <>
       {page.page_type === 'store' ? (
-        <Storefront page={page} products={storeProducts} />
+        <Storefront
+          page={page}
+          products={storeProducts}
+          productsLoading={storeProductsLoading}
+          productsError={storeProductsError ? (isAr ? 'تعذر تحميل المنتجات حاليًا.' : 'Products could not be loaded right now.') : null}
+          onRetryProducts={() => setStoreProductsReload((current) => current + 1)}
+        />
       ) : (
         <PublicProfileView
           page={page}

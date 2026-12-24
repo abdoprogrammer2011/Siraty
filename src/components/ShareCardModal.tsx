@@ -92,9 +92,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
   const handleDownloadCard = () => {
     if (!cardDataUrl) return;
     triggerDownload(cardDataUrl, `siraty-whatsapp-${format}-${page.username}.png`);
-    void recordPageEvent(page.id, 'card_download', format).catch((error: unknown) => {
-      console.error('Unable to record share-card download', error);
-    });
+    void recordPageEvent(page.id, 'card_download', format);
   };
 
   const handleCopyCardImage = async () => {
@@ -121,7 +119,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
           text: isAr ? 'صفحتك على سيرتي' : 'My Siraty profile',
           files: [file],
         });
-        void recordPageEvent(page.id, 'card_download', format).catch(() => undefined);
+        void recordPageEvent(page.id, 'card_download', format);
         return;
       }
       handleDownloadCard();
@@ -304,9 +302,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
               type="button"
               onClick={() => {
                 downloadQrPng(page, qrColor);
-                void recordPageEvent(page.id, 'qr_download', 'png').catch((error: unknown) => {
-                  console.error('Unable to record QR download', error);
-                });
+                void recordPageEvent(page.id, 'qr_download', 'png');
               }}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700"
             >
@@ -317,9 +313,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
               type="button"
               onClick={() => {
                 downloadQrSvg(page, qrColor);
-                void recordPageEvent(page.id, 'qr_download', 'svg').catch((error: unknown) => {
-                  console.error('Unable to record QR download', error);
-                });
+                void recordPageEvent(page.id, 'qr_download', 'svg');
               }}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
             >

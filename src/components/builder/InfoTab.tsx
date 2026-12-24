@@ -16,6 +16,7 @@ interface InfoTabProps {
 export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
   const { locale } = useI18n();
   const isAr = locale === 'ar';
+  const isStore = page.page_type === 'store';
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'ok' | 'taken' | 'error'>('idle');
@@ -65,8 +66,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
 
   return (
     <div className="space-y-5 text-sm">
-      {/* Page Mode */}
-      <fieldset>
+      {!isStore && <fieldset>
         <legend className="mb-2 text-xs font-bold text-slate-700">
           {isAr ? 'نوع الصفحة' : 'Page Mode'}
         </legend>
@@ -92,8 +92,28 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
             </button>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
 
+      {isStore ? (
+        <fieldset>
+          <label htmlFor="store-locale" className="mb-2 block text-xs font-bold text-slate-700">
+            {isAr ? 'لغة المتجر' : 'Store language'}
+          </label>
+          <select
+            id="store-locale"
+            value={page.default_locale || page.locale}
+            onChange={(event) => {
+              const nextLocale = event.target.value as Locale;
+              onChange({ locale: nextLocale, default_locale: nextLocale, language_mode: nextLocale });
+            }}
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+          >
+            <option value="ar">العربية</option>
+            <option value="en">English</option>
+          </select>
+        </fieldset>
+      ) : (
+        <>
       <fieldset>
         <legend className="mb-2 text-xs font-bold text-slate-700">
           {isAr ? 'لغات الصفحة' : 'Page languages'}
@@ -164,11 +184,15 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
           ))}
         </div>
       </fieldset>
+        </>
+      )}
 
       {/* Username Handle */}
       <div>
         <label htmlFor="page-username" className="mb-1.5 block text-xs font-bold text-slate-700">
-          {isAr ? 'رابط صفحتك المميز (حروف إنجليزية وأرقام)' : 'Custom URL Handle'}
+          {isStore
+            ? isAr ? 'رابط متجرك المميز' : 'Custom store URL'
+            : isAr ? 'رابط صفحتك المميز (حروف إنجليزية وأرقام)' : 'Custom URL Handle'}
         </label>
         <div dir="ltr" className="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-200">
           <span className="bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-500 border-r border-slate-200">
@@ -215,7 +239,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
         <div className="flex flex-wrap gap-2">
           <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800">
             {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-            <span>{isAr ? 'رفع صورة' : 'Upload Photo'}</span>
+            <span>{isStore ? isAr ? 'رفع شعار المتجر' : 'Upload store logo' : isAr ? 'رفع صورة' : 'Upload Photo'}</span>
             <input type="file" accept="image/*" onChange={handleAvatar} className="sr-only" />
           </label>
           {page.avatar_url && (
@@ -224,7 +248,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               onClick={() => onChange({ avatar_url: '' })}
               className="inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
             >
-              {isAr ? 'إزالة' : 'Remove'}
+              {isStore ? isAr ? 'إزالة الشعار' : 'Remove logo' : isAr ? 'إزالة' : 'Remove'}
             </button>
           )}
         </div>
@@ -239,19 +263,20 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="display-name" className="mb-1 block text-xs font-bold text-slate-700">
-            {isAr ? 'الاسم المعروض' : 'Display Name'}
+            {isStore ? isAr ? 'اسم المتجر' : 'Store name' : isAr ? 'الاسم المعروض' : 'Display Name'}
           </label>
           <input
             id="display-name"
             type="text"
             value={page.display_name}
             onChange={(e) => onChange({ display_name: e.target.value })}
+            placeholder={isStore ? isAr ? 'مثال: متجر لمسة' : 'Example: Lamsa Store' : undefined}
             className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-emerald-500 focus:outline-none"
           />
         </div>
         <div>
           <label htmlFor="location" className="mb-1 block text-xs font-bold text-slate-700">
-            {isAr ? 'المدينة / البلد' : 'Location'}
+            {isStore ? isAr ? 'المدينة / منطقة التوصيل' : 'City / delivery area' : isAr ? 'المدينة / البلد' : 'Location'}
           </label>
           <input
             id="location"
@@ -264,7 +289,22 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
         </div>
       </div>
 
-      <div>
+      {isStore && (
+        <div>
+          <label htmlFor="headline" className="mb-1 block text-xs font-bold text-slate-700">
+            {isAr ? 'عبارة قصيرة عن المتجر (اختياري)' : 'Short store tagline (optional)'}
+          </label>
+          <input
+            id="headline"
+            type="text"
+            value={page.headline}
+            onChange={(e) => onChange({ headline: e.target.value })}
+            className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-emerald-500 focus:outline-none"
+          />
+        </div>
+      )}
+
+      {!isStore && <div>
         <label htmlFor="headline" className="mb-1 block text-xs font-bold text-slate-700">
           {isAr ? 'المسمى الوظيفي أو النبذة السريعة' : 'Headline / Role'}
         </label>
@@ -275,9 +315,9 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
           onChange={(e) => onChange({ headline: e.target.value })}
           className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-emerald-500 focus:outline-none"
         />
-      </div>
+      </div>}
 
-      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      {!isStore && <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
           <h3 className="text-sm font-bold text-slate-900">{isAr ? 'المحتوى العربي والإنجليزي' : 'Arabic & English content'}</h3>
           <p className="mt-1 text-xs text-slate-500">{isAr ? 'اكتب كل لغة بشكل مستقل؛ عند ترك خانة فارغة ستظهر قيمة اللغة الأخرى.' : 'Write both languages independently. Empty fields fall back to the other language.'}</p>
@@ -310,22 +350,23 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
           <input type="checkbox" checked={page.noindex ?? false} onChange={(event) => onChange({ noindex: event.target.checked })} className="mt-0.5 accent-emerald-700" />
           <span>{isAr ? 'إخفاء معلومات الصفحة من معاينات محركات البحث والمشاركة' : 'Use neutral metadata in search and link previews'}</span>
         </label>
-      </section>
+      </section>}
 
       <div>
         <label htmlFor="bio" className="mb-1 block text-xs font-bold text-slate-700">
-          {isAr ? 'نبذة عنك' : 'About / Bio'}
+          {isStore ? isAr ? 'وصف المتجر' : 'About the store' : isAr ? 'نبذة عنك' : 'About / Bio'}
         </label>
         <textarea
           id="bio"
           rows={3}
           value={page.bio}
           onChange={(e) => onChange({ bio: e.target.value })}
+          placeholder={isStore ? isAr ? 'اكتب وصفًا لمنتجات متجرك وما يميّزه' : 'Describe your products and what makes your store useful' : undefined}
           className="w-full rounded-xl border border-slate-300 p-3 text-sm focus:border-emerald-500 focus:outline-none"
         />
       </div>
 
-      <div>
+      {!isStore && <div>
         <label htmlFor="availability" className="mb-1 block text-xs font-bold text-slate-700">
           {isAr ? 'حالة التفرغ (Badge)' : 'Availability Badge'}
         </label>
@@ -337,15 +378,17 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
           placeholder={isAr ? 'متاح للعمل الحر' : 'Available for freelance'}
           className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-emerald-500 focus:outline-none"
         />
-      </div>
+      </div>}
 
       {/* Contact & Egyptian Payment shortcuts */}
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
         <p className="text-xs font-extrabold text-slate-800">
-          {isAr ? 'التواصل السريع وطرق الدفع المصرية' : 'Direct Contact & Egypt Payments'}
+          {isStore
+            ? isAr ? 'تواصل المتجر وطرق الدفع' : 'Store contact and payments'
+            : isAr ? 'التواصل السريع وطرق الدفع المصرية' : 'Direct Contact & Egypt Payments'}
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
+          {!isStore && <div>
             <label htmlFor="wa-num" className="mb-1 block text-[11px] font-bold text-slate-600">
               {isAr ? 'رقم واتساب (مع كود الدولة)' : 'WhatsApp Number'}
             </label>
@@ -358,7 +401,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               placeholder="201001234567"
               className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-mono"
             />
-          </div>
+          </div>}
           <div>
             <label htmlFor="phone-num" className="mb-1 block text-[11px] font-bold text-slate-600">
               {isAr ? 'رقم الهاتف' : 'Phone'}
@@ -373,7 +416,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-mono"
             />
           </div>
-          <div>
+          {!isStore && <div>
             <label htmlFor="contact-email" className="mb-1 block text-[11px] font-bold text-slate-600">
               {isAr ? 'البريد الإلكتروني' : 'Email'}
             </label>
@@ -386,7 +429,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               placeholder="name@email.com"
               className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-mono"
             />
-          </div>
+          </div>}
           <div>
             <label htmlFor="instapay" className="mb-1 block text-[11px] font-bold text-violet-700">
               InstaPay Handle
@@ -409,10 +452,10 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
               id="vf-cash"
               type="text"
               dir="ltr"
-              value=""
-              disabled
-              placeholder={isAr ? 'قريبًا' : 'Coming soon'}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 text-xs font-mono text-slate-400"
+              value={page.vodafone_cash}
+              onChange={(e) => onChange({ vodafone_cash: e.target.value })}
+              placeholder={isAr ? 'رقم فودافون كاش' : 'Vodafone Cash number'}
+              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-mono"
             />
           </div>
         </div>
@@ -422,7 +465,7 @@ export const InfoTab: React.FC<InfoTabProps> = ({ page, userId, onChange }) => {
       <div className="space-y-2.5 pt-1">
         <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 cursor-pointer">
           <span className="text-xs font-bold text-slate-800">
-            {isAr ? 'نشر الصفحة للعامة' : 'Publish page publicly'}
+            {isStore ? isAr ? 'نشر المتجر للعامة' : 'Publish store publicly' : isAr ? 'نشر الصفحة للعامة' : 'Publish page publicly'}
           </span>
           <input
             type="checkbox"

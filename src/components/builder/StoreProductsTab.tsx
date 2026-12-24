@@ -35,7 +35,10 @@ export const StoreProductsTab: React.FC<StoreProductsTabProps> = ({ page, onProd
   const { locale } = useI18n();
   const isAr = locale === 'ar';
   const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [draft, setDraft] = useState<ProductDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<ProductDraft>(() => ({
+    ...EMPTY_DRAFT,
+    section_name: isAr ? 'المنتجات' : 'Products',
+  }));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

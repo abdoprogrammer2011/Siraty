@@ -281,6 +281,7 @@ export function createEmptyPage(
   const rand = Math.random().toString(36).slice(2, 6);
   const nowStr = new Date().toISOString();
   const isAr = locale === 'ar';
+  const isStore = pageType === 'store';
   return {
     id: `page-${Date.now()}-${rand}`,
     user_id: userId,
@@ -290,21 +291,27 @@ export function createEmptyPage(
     locale,
     is_published: true,
     hide_watermark: false,
-    display_name: isAr ? 'اسمك هنا' : 'Your Name',
-    headline: isAr ? 'المسمى الوظيفي أو تخصصك' : 'Your Role or Headline',
-    bio: isAr
+    display_name: isStore
+      ? isAr ? 'اسم متجرك' : 'Your store name'
+      : isAr ? 'اسمك هنا' : 'Your Name',
+    headline: isStore
+      ? ''
+      : isAr ? 'المسمى الوظيفي أو تخصصك' : 'Your Role or Headline',
+    bio: isStore
+      ? ''
+      : isAr
       ? 'اكتب نبذة مختصرة عنك أو استخدم الذكاء الاصطناعي لرفع سيرتك الذاتية وتعبئة الصفحة تلقائيًا.'
       : 'Write a short bio or upload your CV/Portfolio to let AI build this page automatically.',
-    location: isAr ? 'القاهرة، مصر' : 'Cairo, Egypt',
+    location: isStore ? '' : isAr ? 'القاهرة، مصر' : 'Cairo, Egypt',
     avatar_url: '',
-    availability: isAr ? 'متاح للعمل الحر والتعاون' : 'Available for projects',
+    availability: isStore ? '' : isAr ? 'متاح للعمل الحر والتعاون' : 'Available for projects',
     email: '',
     phone: '',
     whatsapp: '',
     website: '',
     instapay: '',
     vodafone_cash: '',
-    links: [
+    links: isStore ? [] : [
       {
         id: `lnk-${Date.now()}-1`,
         platform: 'whatsapp',
@@ -326,8 +333,8 @@ export function createEmptyPage(
     ],
     experiences: [],
     education: [],
-    skills: isAr ? ['التواصل', 'حل المشكلات'] : ['Communication', 'Problem Solving'],
-    languages: isAr
+    skills: isStore ? [] : isAr ? ['التواصل', 'حل المشكلات'] : ['Communication', 'Problem Solving'],
+    languages: isStore ? [] : isAr
       ? [
           { id: 'lg-ar', name: 'العربية', level: 'اللغة الأم' },
           { id: 'lg-en', name: 'English', level: 'جيد جدًا' },

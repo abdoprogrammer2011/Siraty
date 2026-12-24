@@ -11,6 +11,7 @@ const BuilderPage = lazy(() => import('./pages/BuilderPage').then((module) => ({
 const AdminPage = lazy(() => import('./pages/AdminPage').then((module) => ({ default: module.AdminPage })));
 const RedeemPage = lazy(() => import('./pages/RedeemPage').then((module) => ({ default: module.RedeemPage })));
 const PublicProfilePage = lazy(() => import('./pages/PublicProfilePage').then((module) => ({ default: module.PublicProfilePage })));
+const ProfilePreviewFramePage = lazy(() => import('./pages/ProfilePreviewFramePage').then((module) => ({ default: module.ProfilePreviewFramePage })));
 const LeadsPage = lazy(() => import('./pages/LeadsPage').then((module) => ({ default: module.LeadsPage })));
 const StoreOrdersPage = lazy(() => import('./pages/StoreOrdersPage').then((module) => ({ default: module.StoreOrdersPage })));
 const NfcRedirectPage = lazy(() => import('./pages/NfcRedirectPage').then((module) => ({ default: module.NfcRedirectPage })));
@@ -100,6 +101,7 @@ function AppShell() {
             }
           />
           <Route path="/u/:username/nfc" element={<NfcRedirectPage />} />
+          <Route path="/__preview-frame" element={<ProfilePreviewFramePage />} />
           <Route path="/:username" element={<PublicProfilePage />} />
         </Routes>
         </Suspense>
