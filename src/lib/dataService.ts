@@ -16,6 +16,7 @@ const LOCAL_PAGES_KEY = 'siraty_pages_v1';
 const LOCAL_EVENTS_KEY = 'siraty_events_v1';
 const LOCAL_REFERRALS_KEY = 'siraty_referrals_v1';
 const LOCAL_UPGRADES_KEY = 'siraty_upgrades_v1';
+const walletSyncFingerprints = new Map<string, string>();
 
 interface LocalEvent {
   page_id: string;
@@ -332,11 +333,25 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
       throw error;
     }
     if (cleanPage.is_published) {
-      try {
-        const { syncGoogleWalletPass } = await import('./googleWallet');
-        void syncGoogleWalletPass(cleanPage.id).catch(() => undefined);
-      } catch {
-        // Wallet updates are optional and must never block page saving.
+      const walletFingerprint = JSON.stringify({
+        username: cleanPage.username,
+        display_name: cleanPage.display_name,
+        headline: cleanPage.headline,
+        location: cleanPage.location,
+        instapay: cleanPage.instapay,
+        is_published: cleanPage.is_published,
+        is_banned: cleanPage.is_banned,
+        noindex: cleanPage.noindex,
+        maintenance: cleanPage.maintenance,
+      });
+      if (walletSyncFingerprints.get(cleanPage.id) !== walletFingerprint) {
+        walletSyncFingerprints.set(cleanPage.id, walletFingerprint);
+        try {
+          const { syncGoogleWalletPass } = await import('./googleWallet');
+          void syncGoogleWalletPass(cleanPage.id).catch(() => undefined);
+        } catch {
+          // Wallet updates are optional and must never block page saving.
+        }
       }
     }
     return data as SiratyPage;
