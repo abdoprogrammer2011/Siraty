@@ -38,6 +38,27 @@ const json = (req: Request, status: number, body: unknown) =>
 const cleanText = (value: unknown, max = 120) =>
   typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/<[^>]*>/g, '').trim().slice(0, max) : '';
 
+const isPublicHttpsUrl = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value.trim());
+    const hostname = url.hostname.toLowerCase();
+    const privateIpv4 = /^(?:10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(hostname);
+    const localHostname = hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local');
+    return url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !privateIpv4 &&
+      !localHostname &&
+      hostname !== '[::1]' &&
+      !hostname.startsWith('[fc') &&
+      !hostname.startsWith('[fd') &&
+      !hostname.startsWith('[fe80:');
+  } catch {
+    return false;
+  }
+};
+
 type WalletSigningKey = Awaited<ReturnType<typeof importPKCS8>>;
 type WalletContext = { objectId?: string; classId?: string };
 
@@ -179,7 +200,85 @@ const getGoogleAccessToken = async (
   }
 };
 
-const syncGenericObject = async <T extends { id: string }>(
+const ensureGenericClass = async (
+  accessToken: string,
+  classId: string,
+  context: WalletContext,
+) => {
+  const step = 'genericClass.ensure.failed';
+  const classUrl = `${WALLET_API}/genericClass/${encodeURIComponent(classId)}`;
+  const fetchClass = async () => {
+    try {
+      return await fetch(classUrl, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (error) {
+      const summary = errorSummary(error);
+      logStep('error', step, context, undefined, summary);
+      throw new WalletFlowError('Google Wallet class lookup failed', step, 500, undefined, summary);
+    }
+  };
+
+  logStep('log', 'genericClass.ensure.start', context);
+  const getResponse = await fetchClass();
+  if (getResponse.ok) {
+    logStep('log', 'genericClass.ensure.complete', context, getResponse.status);
+    return;
+  }
+  if (getResponse.status !== 404) throw await googleFailure(getResponse, step, context);
+
+  logStep('log', 'genericClass.ensure.not_found', context, getResponse.status);
+  let createResponse: Response;
+  try {
+    createResponse = await fetch(`${WALLET_API}/genericClass`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id: classId, issuerName: 'Siraty' }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch (error) {
+    const summary = errorSummary(error);
+    logStep('error', step, context, undefined, summary);
+    throw new WalletFlowError('Google Wallet class creation failed', step, 500, undefined, summary);
+  }
+
+  if (createResponse.status === 409) {
+    logStep('log', 'genericClass.ensure.conflict', context, createResponse.status);
+    const verifyResponse = await fetchClass();
+    if (verifyResponse.ok) {
+      logStep('log', 'genericClass.ensure.complete', context, verifyResponse.status);
+      return;
+    }
+    throw await googleFailure(verifyResponse, step, context);
+  }
+  if (!createResponse.ok) throw await googleFailure(createResponse, step, context);
+  logStep('log', 'genericClass.ensure.complete', context, createResponse.status);
+};
+
+const validateWalletIds = (objectId: string, classId: string) => {
+  const validObjectId = new RegExp(`^${WALLET_ISSUER_ID}\\.siraty\\.[A-Za-z0-9_-]+$`);
+  if (
+    /[{}\s]/.test(objectId) ||
+    /[{}\s]/.test(classId) ||
+    !validObjectId.test(objectId) ||
+    classId !== FIXED_GENERIC_CLASS_ID ||
+    !classId.startsWith(`${WALLET_ISSUER_ID}.`)
+  ) {
+    throw new WalletFlowError('Invalid Google Wallet identifiers', 'wallet.ids.validate', 400);
+  }
+};
+
+type GenericWalletObject = {
+  id: string;
+  classId: string;
+  heroImage?: { sourceUri: { uri: string } } | null;
+};
+
+const syncGenericObject = async <T extends GenericWalletObject>(
   accessToken: string,
   object: T,
   context: WalletContext,
@@ -190,10 +289,16 @@ const syncGenericObject = async <T extends { id: string }>(
   let objectUrl: string;
   let patchBody: string;
   let createBody: string;
+  let avatarlessPatchBody: string;
+  let avatarlessCreateBody: string;
+  const hasHeroImage = Boolean(object.heroImage);
   try {
     objectUrl = `${WALLET_API}/genericObject/${encodeURIComponent(object.id)}`;
-    patchBody = JSON.stringify({ ...object, heroImage: null });
+    const { heroImage: _heroImage, ...avatarlessObject } = object;
+    patchBody = JSON.stringify(hasHeroImage ? object : { ...avatarlessObject, heroImage: null });
     createBody = JSON.stringify(object);
+    avatarlessPatchBody = JSON.stringify({ ...avatarlessObject, heroImage: null });
+    avatarlessCreateBody = JSON.stringify(avatarlessObject);
   } catch (error) {
     const summary = errorSummary(error);
     logStep('error', `${step}.prepare`, context, undefined, summary);
@@ -239,6 +344,30 @@ const syncGenericObject = async <T extends { id: string }>(
       logStep('error', `${writeStep}.failed`, context, undefined, summary);
       throw new WalletFlowError(`Google Wallet ${writeMethod} request failed`, writeStep, 500, undefined, summary);
     }
+    let avatarFallback = false;
+    if (response.status === 400 && hasHeroImage && /hero[_ ]?image/i.test(await googleMessage(response.clone()))) {
+      logStep('log', `${writeStep}.avatar_fallback.start`, context, response.status);
+      try {
+        response = await fetch(writeUrl, {
+          method: writeMethod,
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: writeMethod === 'PATCH' ? avatarlessPatchBody : avatarlessCreateBody,
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch (error) {
+        const summary = errorSummary(error);
+        logStep('error', `${writeStep}.avatar_fallback.failed`, context, undefined, summary);
+        throw new WalletFlowError('Google Wallet request failed without the avatar image', `${writeStep}.avatar_fallback`, 500, undefined, summary);
+      }
+      if (!response.ok) {
+        throw await googleFailure(response, `${writeStep}.avatar_fallback.failed`, context);
+      }
+      avatarFallback = true;
+      logStep('log', `${writeStep}.avatar_fallback.complete`, context, response.status);
+    }
     if (!response.ok && !(writeMethod === 'POST' && response.status === 409)) {
       throw await googleFailure(response, `${writeStep}.failed`, context);
     }
@@ -248,19 +377,22 @@ const syncGenericObject = async <T extends { id: string }>(
       context,
       response.status,
     );
-    return response;
+    return { response, avatarFallback };
   };
 
-  let writeResponse = await sendObject(method, url, method === 'PATCH' ? patchBody : createBody);
-  if (method === 'POST' && writeResponse.status === 409) {
+  let writeResult = await sendObject(method, url, method === 'PATCH' ? patchBody : createBody);
+  if (method === 'POST' && writeResult.response.status === 409) {
     method = 'PATCH';
     url = objectUrl;
-    writeResponse = await sendObject(method, url, patchBody);
+    writeResult = await sendObject(method, url, patchBody);
   }
-  if (!writeResponse.ok) {
-    throw await googleFailure(writeResponse, 'genericObject.upsert.failed', context);
+  if (!writeResult.response.ok) {
+    throw await googleFailure(writeResult.response, 'genericObject.upsert.failed', context);
   }
-  return method === 'POST' ? 'created' : 'updated';
+  return {
+    operation: method === 'POST' ? 'created' : 'updated',
+    avatarFallback: writeResult.avatarFallback,
+  };
 };
 
 const failureResponse = (
@@ -398,6 +530,15 @@ serve(async (req: Request) => {
       return json(req, 200, { ok, checks });
     }
 
+    const walletBgColor = body.walletBgColor === undefined ? '#020617' : body.walletBgColor;
+    if (typeof walletBgColor !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(walletBgColor)) {
+      throw new WalletFlowError('Invalid Wallet background color', 'wallet.settings.validate', 400);
+    }
+    const walletShowAvatar = body.walletShowAvatar === undefined ? false : body.walletShowAvatar;
+    if (typeof walletShowAvatar !== 'boolean') {
+      throw new WalletFlowError('Invalid Wallet avatar setting', 'wallet.settings.validate', 400);
+    }
+
     if (!pageId) throw new WalletFlowError('Invalid page', 'profile.validate', 400);
     const walletConfigIsReady = issuerId === WALLET_ISSUER_ID && serviceEmail && privateKey;
     if (!walletConfigIsReady) {
@@ -407,7 +548,7 @@ serve(async (req: Request) => {
     step = 'profile.lookup';
     const { data: page, error: pageError } = await admin
       .from('siraty_pages')
-      .select('id,user_id,display_name,headline,location,instapay,username,is_published,is_banned,noindex,maintenance')
+      .select('id,user_id,display_name,headline,location,instapay,username,avatar_url,is_published,is_banned,noindex,maintenance')
       .eq('id', pageId)
       .eq('user_id', authData.user.id)
       .maybeSingle();
@@ -450,9 +591,15 @@ serve(async (req: Request) => {
     const canonicalUrl = `${PUBLIC_ORIGIN}/${encodeURIComponent(slug)}`;
     const objectId = `${WALLET_ISSUER_ID}.siraty.${pageId.slice(0, 8)}`;
     context = { objectId, classId: FIXED_GENERIC_CLASS_ID };
+    validateWalletIds(objectId, FIXED_GENERIC_CLASS_ID);
+    const avatarUrl = walletShowAvatar && isPublicHttpsUrl(page.avatar_url)
+      ? page.avatar_url.trim()
+      : null;
     const genericObject = {
       id: objectId,
       classId: FIXED_GENERIC_CLASS_ID,
+      hexBackgroundColor: walletBgColor,
+      ...(avatarUrl ? { heroImage: { sourceUri: { uri: avatarUrl } } } : {}),
       barcode: {
         type: 'QR_CODE',
         value: canonicalUrl,
@@ -485,9 +632,16 @@ serve(async (req: Request) => {
     logStep('log', `${step}.complete`, context, 200);
 
     const accessToken = await getGoogleAccessToken(serviceEmail, key, context);
-    await syncGenericObject(accessToken, genericObject, context);
+    await ensureGenericClass(accessToken, FIXED_GENERIC_CLASS_ID, context);
+    const syncResult = await syncGenericObject(accessToken, genericObject, context);
+    const avatarFallback = syncResult.avatarFallback
+      ? {
+          avatarFallback: true,
+          message: 'Google Wallet rejected the avatar image, so the pass was saved without it.',
+        }
+      : {};
     if (action === 'patch') {
-      return json(req, 200, { updated: true });
+      return json(req, 200, { updated: true, ...avatarFallback });
     }
 
     step = 'jwt.sign';
@@ -524,6 +678,7 @@ serve(async (req: Request) => {
     return json(req, 200, {
       saveUrl,
       expiresAt: new Date((now + 15 * 60) * 1000).toISOString(),
+      ...avatarFallback,
     });
   } catch (error) {
     return failureResponse(req, error, step, context);

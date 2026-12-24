@@ -16,7 +16,91 @@ const LOCAL_PAGES_KEY = 'siraty_pages_v1';
 const LOCAL_EVENTS_KEY = 'siraty_events_v1';
 const LOCAL_REFERRALS_KEY = 'siraty_referrals_v1';
 const LOCAL_UPGRADES_KEY = 'siraty_upgrades_v1';
+const LOCAL_WALLET_SETTINGS_KEY = 'siraty_wallet_settings_v1';
 const walletSyncFingerprints = new Map<string, string>();
+const DEFAULT_WALLET_SETTINGS = { walletBgColor: '#020617', walletShowAvatar: true };
+
+export interface WalletPassSettings {
+  walletBgColor: string;
+  walletShowAvatar: boolean;
+}
+
+export function getWalletPassSettings(pageId: string): WalletPassSettings {
+  try {
+    const raw = localStorage.getItem(LOCAL_WALLET_SETTINGS_KEY);
+    if (!raw) return DEFAULT_WALLET_SETTINGS;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return DEFAULT_WALLET_SETTINGS;
+    const saved = (parsed as Record<string, unknown>)[pageId];
+    if (typeof saved !== 'object' || saved === null) return DEFAULT_WALLET_SETTINGS;
+    const settings = saved as Record<string, unknown>;
+    return {
+      walletBgColor: typeof settings.walletBgColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(settings.walletBgColor)
+        ? settings.walletBgColor.toUpperCase()
+        : DEFAULT_WALLET_SETTINGS.walletBgColor,
+      walletShowAvatar: typeof settings.walletShowAvatar === 'boolean'
+        ? settings.walletShowAvatar
+        : DEFAULT_WALLET_SETTINGS.walletShowAvatar,
+    };
+  } catch {
+    return DEFAULT_WALLET_SETTINGS;
+  }
+}
+
+export function saveWalletPassSettings(pageId: string, settings: WalletPassSettings): void {
+  if (!/^#[0-9a-fA-F]{6}$/.test(settings.walletBgColor) || typeof settings.walletShowAvatar !== 'boolean') {
+    throw new Error('Invalid Google Wallet settings');
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_WALLET_SETTINGS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    const saved = typeof parsed === 'object' && parsed !== null
+      ? parsed as Record<string, unknown>
+      : {};
+    localStorage.setItem(LOCAL_WALLET_SETTINGS_KEY, JSON.stringify({
+      ...saved,
+      [pageId]: { ...settings, walletBgColor: settings.walletBgColor.toUpperCase() },
+    }));
+  } catch {
+    throw new Error('Could not save Google Wallet settings');
+  }
+}
+
+const walletFingerprint = (page: SiratyPage, settings: WalletPassSettings) => JSON.stringify({
+  username: page.username,
+  display_name: page.display_name,
+  headline: page.headline,
+  location: page.location,
+  instapay: page.instapay,
+  avatar_url: settings.walletShowAvatar ? page.avatar_url : '',
+  is_published: page.is_published,
+  is_banned: page.is_banned,
+  noindex: page.noindex,
+  maintenance: page.maintenance,
+  walletBgColor: settings.walletBgColor.toUpperCase(),
+  walletShowAvatar: settings.walletShowAvatar,
+});
+
+export function markWalletPassSynced(page: SiratyPage, settings: WalletPassSettings): void {
+  walletSyncFingerprints.set(page.id, walletFingerprint(page, settings));
+}
+
+export async function syncWalletPassForPage(
+  page: SiratyPage,
+  settings: WalletPassSettings = getWalletPassSettings(page.id),
+) {
+  if (!page.is_published || page.is_banned || page.noindex || page.maintenance) return null;
+  const fingerprint = walletFingerprint(page, settings);
+  if (walletSyncFingerprints.get(page.id) === fingerprint) return null;
+  walletSyncFingerprints.set(page.id, fingerprint);
+  try {
+    const { syncGoogleWalletPass } = await import('./googleWallet');
+    return await syncGoogleWalletPass(page.id, settings);
+  } catch (error) {
+    if (walletSyncFingerprints.get(page.id) === fingerprint) walletSyncFingerprints.delete(page.id);
+    throw error;
+  }
+}
 
 interface LocalEvent {
   page_id: string;
@@ -333,26 +417,7 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
       throw error;
     }
     if (cleanPage.is_published) {
-      const walletFingerprint = JSON.stringify({
-        username: cleanPage.username,
-        display_name: cleanPage.display_name,
-        headline: cleanPage.headline,
-        location: cleanPage.location,
-        instapay: cleanPage.instapay,
-        is_published: cleanPage.is_published,
-        is_banned: cleanPage.is_banned,
-        noindex: cleanPage.noindex,
-        maintenance: cleanPage.maintenance,
-      });
-      if (walletSyncFingerprints.get(cleanPage.id) !== walletFingerprint) {
-        walletSyncFingerprints.set(cleanPage.id, walletFingerprint);
-        try {
-          const { syncGoogleWalletPass } = await import('./googleWallet');
-          void syncGoogleWalletPass(cleanPage.id).catch(() => undefined);
-        } catch {
-          // Wallet updates are optional and must never block page saving.
-        }
-      }
+      void syncWalletPassForPage(data as SiratyPage).catch(() => undefined);
     }
     return data as SiratyPage;
   }
