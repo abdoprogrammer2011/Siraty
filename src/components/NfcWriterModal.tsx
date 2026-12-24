@@ -50,8 +50,8 @@ export const NfcWriterModal: React.FC<NfcWriterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section role="dialog" aria-modal="true" aria-labelledby="nfc-title" dir={dir} className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/50 bg-white p-5 shadow-2xl sm:p-6">
+    <div className="modal-viewport-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section role="dialog" aria-modal="true" aria-labelledby="nfc-title" dir={dir} className="modal-viewport-panel w-full max-w-lg overflow-y-auto rounded-3xl border border-white/50 bg-white p-5 shadow-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">NFC · Pro</p>

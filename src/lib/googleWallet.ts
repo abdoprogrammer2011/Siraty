@@ -4,18 +4,21 @@ export interface GoogleWalletPassResponse {
   saveUrl: string;
   expiresAt: string;
   avatarFallback?: boolean;
+  logoFallback?: boolean;
   message?: string;
 }
 
 export interface GoogleWalletSyncResponse {
   updated: true;
   avatarFallback?: boolean;
+  logoFallback?: boolean;
   message?: string;
 }
 
 export interface GoogleWalletSettings {
   walletBgColor: string;
   walletShowAvatar: boolean;
+  walletShowHeroImage: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -56,6 +59,7 @@ export async function createGoogleWalletSaveLink(
     saveUrl: result.saveUrl,
     expiresAt: result.expiresAt,
     ...(result.avatarFallback === true ? { avatarFallback: true } : {}),
+    ...(result.logoFallback === true ? { logoFallback: true } : {}),
     ...(typeof result.message === 'string' ? { message: result.message } : {}),
   };
 }
@@ -76,6 +80,7 @@ export async function syncGoogleWalletPass(
   return {
     updated: true,
     ...(result.avatarFallback === true ? { avatarFallback: true } : {}),
+    ...(result.logoFallback === true ? { logoFallback: true } : {}),
     ...(typeof result.message === 'string' ? { message: result.message } : {}),
   };
 }

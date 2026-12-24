@@ -342,8 +342,8 @@ export const AiBuilderTab: React.FC<AiBuilderTabProps> = ({ page, onApply, onBef
         )}
       </button>
       {pendingUpdates && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
-          <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
+        <div className="modal-viewport-overlay fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60" role="presentation">
+          <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="modal-viewport-panel w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold">{isAr ? 'راجع البيانات المستخرجة' : 'Review extracted data'}</h2>

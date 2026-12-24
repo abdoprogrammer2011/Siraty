@@ -41,10 +41,10 @@ function AppShell() {
     !location.pathname.startsWith('/builder');
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f5f8f6] text-slate-900">
+    <div className="flex min-h-screen w-full min-w-0 flex-col overflow-x-clip bg-[#f5f8f6] text-slate-900">
       {isAppRoute && <Navbar />}
 
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <Suspense fallback={<div className="min-h-[60vh]" role="status" aria-label="Loading page" />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />

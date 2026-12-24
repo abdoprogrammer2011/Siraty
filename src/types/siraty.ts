@@ -28,6 +28,7 @@ export interface DesignConfig {
   text_scale: TextScale;
   social_bar: SocialBarStyle;
   card_radius: 'sm' | 'md' | 'lg' | 'xl';
+  default_link_view?: 'bio' | 'portfolio';
   custom_bg?: string | null;
   show_verified_badge?: boolean;
 }
@@ -44,6 +45,7 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
   text_scale: 'md',
   social_bar: 'above',
   card_radius: 'lg',
+  default_link_view: 'bio',
   custom_bg: null,
   show_verified_badge: true,
 };

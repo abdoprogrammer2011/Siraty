@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Download, Smartphone, X } from 'lucide-react';
+import { Download, Image as ImageIcon, Smartphone, X } from 'lucide-react';
 import { SiratyPage } from '../types/siraty';
 import { buildProfileUrl } from '../lib/supabase';
 import { createGoogleWalletSaveLink } from '../lib/googleWallet';
@@ -67,7 +67,8 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
   const updateWalletSettings = (next: WalletPassSettings) => {
     if (
       next.walletBgColor === walletSettings.walletBgColor &&
-      next.walletShowAvatar === walletSettings.walletShowAvatar
+      next.walletShowAvatar === walletSettings.walletShowAvatar &&
+      next.walletShowHeroImage === walletSettings.walletShowHeroImage
     ) return;
     try {
       saveWalletPassSettings(page.id, next);
@@ -84,10 +85,10 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
       setWalletSyncing(true);
       void syncWalletPassForPage(page, next)
         .then((result) => {
-          if (result?.avatarFallback) {
+          if (result?.avatarFallback || result?.logoFallback) {
             setWalletNotice(isAr
-              ? 'رفضت Google Wallet صورة الحساب، فتم تحديث البطاقة بدونها.'
-              : result.message || 'Google Wallet rejected the avatar, so the card was updated without it.');
+              ? 'تعذر استخدام إحدى صور البطاقة؛ تم تحديثها بالشعار الافتراضي.'
+              : result.message || 'Google Wallet rejected a card image; the pass was updated with a fallback.');
           }
         })
         .catch((error) => {
@@ -136,10 +137,10 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
       const result = await createGoogleWalletSaveLink(page.id, walletSettings);
       markWalletPassSynced(page, walletSettings);
       setSaveQr(await QRCode.toDataURL(buildProfileUrl(page.username), { width: 360, margin: 2 }));
-      if (result.avatarFallback) {
+      if (result.avatarFallback || result.logoFallback) {
         setWalletNotice(isAr
-          ? 'رفضت Google Wallet صورة الحساب، فتم حفظ البطاقة بدونها.'
-          : result.message || 'Google Wallet rejected the avatar, so the card was saved without it.');
+          ? 'تعذر استخدام إحدى صور البطاقة؛ تم حفظها بالشعار الافتراضي.'
+          : result.message || 'Google Wallet rejected a card image; the pass was saved with a fallback.');
       }
       onTrackEvent?.('wallet_google', { provider: 'google' });
       const opened = window.open(result.saveUrl, '_blank', 'noopener,noreferrer');
@@ -159,8 +160,8 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
     onTrackEvent?.('vcard');
   };
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4">
-      <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 shadow-2xl">
+    <div className="modal-viewport-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70">
+      <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="modal-viewport-panel w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-violet-700">Wallet · Pro</p>
@@ -168,21 +169,37 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
           </div>
           <button type="button" onClick={closeModal} aria-label={isAr ? 'إغلاق' : 'Close'} className="rounded-full p-2 hover:bg-slate-100"><X className="h-5 w-5" /></button>
         </div>
-        <div className="mt-5 flex min-h-36 items-start justify-between gap-4 rounded-3xl p-5" style={{ backgroundColor: walletSettings.walletBgColor, color: previewColor }}>
+        <div className="mt-5 min-w-0 overflow-hidden rounded-3xl p-5" style={{ backgroundColor: walletSettings.walletBgColor, color: previewColor }}>
           <div className="flex min-w-0 flex-1 flex-col items-start">
-            <Smartphone className="h-6 w-6 opacity-80" aria-hidden="true" />
-            <p className="mt-6 max-w-full truncate text-lg font-bold">{page.display_name}</p>
-            <p className="max-w-full truncate text-sm opacity-75">{page.headline}</p>
+            <div className="flex w-full min-w-0 items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Smartphone className="h-5 w-5 shrink-0 opacity-80" aria-hidden="true" />
+                <span className="truncate text-sm font-semibold">Siraty Card</span>
+              </div>
+              {walletSettings.walletShowAvatar && avatarPreviewUrl && !previewAvatarFailed ? (
+                <img
+                  src={avatarPreviewUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setPreviewAvatarFailed(true)}
+                  className="h-12 w-12 shrink-0 rounded-full border border-white/40 object-cover"
+                />
+              ) : (
+                <img src="/siraty-wallet-logo.svg" alt="" className="h-12 w-12 shrink-0 rounded-full" />
+              )}
+            </div>
+            {walletSettings.walletShowHeroImage && walletSettings.walletShowAvatar && avatarPreviewUrl && !previewAvatarFailed && (
+              <img
+                src={avatarPreviewUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                onError={() => setPreviewAvatarFailed(true)}
+                className="mt-4 h-10 w-full rounded-xl object-cover"
+              />
+            )}
+            <p className="mt-5 max-w-full break-words text-lg font-bold">{page.display_name}</p>
+            <p className="max-w-full break-words text-sm opacity-75">{page.headline}</p>
           </div>
-          {walletSettings.walletShowAvatar && avatarPreviewUrl && !previewAvatarFailed && (
-            <img
-              src={avatarPreviewUrl}
-              alt={page.display_name}
-              referrerPolicy="no-referrer"
-              onError={() => setPreviewAvatarFailed(true)}
-              className="h-16 w-16 shrink-0 rounded-full border border-white/40 object-cover"
-            />
-          )}
         </div>
         <fieldset className="mt-4">
           <legend className="text-sm font-semibold text-slate-800">{isAr ? 'لون خلفية البطاقة' : 'Card background color'}</legend>
@@ -239,16 +256,34 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
           </div>
           {!customHexIsValid && <p className="mt-1 text-xs text-red-700">{isAr ? 'أدخل اللون بصيغة #RRGGBB' : 'Use the #RRGGBB format'}</p>}
         </fieldset>
-        <label htmlFor="wallet-show-avatar" className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-800">
-          <input
-            id="wallet-show-avatar"
-            type="checkbox"
-            checked={walletSettings.walletShowAvatar}
-            onChange={(event) => updateWalletSettings({ ...walletSettings, walletShowAvatar: event.target.checked })}
-            className="h-5 w-5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
-          />
-          {isAr ? 'إظهار صورة الحساب على البطاقة' : 'Show profile avatar on the card'}
-        </label>
+        <div className="mt-3 space-y-1">
+          <label htmlFor="wallet-show-avatar" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-800">
+            <input
+              id="wallet-show-avatar"
+              type="checkbox"
+              checked={walletSettings.walletShowAvatar}
+              onChange={(event) => updateWalletSettings({
+                ...walletSettings,
+                walletShowAvatar: event.target.checked,
+                walletShowHeroImage: event.target.checked && walletSettings.walletShowHeroImage,
+              })}
+              className="h-5 w-5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
+            />
+            {isAr ? 'إظهار الصورة في الشعار الدائري أعلى البطاقة' : 'Show avatar in the top circular badge'}
+          </label>
+          <label htmlFor="wallet-show-hero" className={`flex min-h-11 items-center gap-3 text-sm ${avatarPreviewUrl && walletSettings.walletShowAvatar ? 'cursor-pointer text-slate-800' : 'cursor-not-allowed text-slate-400'}`}>
+            <input
+              id="wallet-show-hero"
+              type="checkbox"
+              checked={walletSettings.walletShowHeroImage}
+              disabled={!avatarPreviewUrl || !walletSettings.walletShowAvatar}
+              onChange={(event) => updateWalletSettings({ ...walletSettings, walletShowHeroImage: event.target.checked })}
+              className="h-5 w-5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
+            />
+            <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {isAr ? 'إضافة صورة كبيرة أسفل الشعار' : 'Also show a large hero image'}
+          </label>
+        </div>
         {walletSyncing && <p role="status" className="mt-2 text-xs text-slate-500">{isAr ? 'جارٍ تحديث البطاقة...' : 'Updating card...'}</p>}
         {walletNotice && <p role="status" className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">{walletNotice}</p>}
         <p className="mt-4 text-sm leading-6 text-slate-600">

@@ -18,11 +18,16 @@ const LOCAL_REFERRALS_KEY = 'siraty_referrals_v1';
 const LOCAL_UPGRADES_KEY = 'siraty_upgrades_v1';
 const LOCAL_WALLET_SETTINGS_KEY = 'siraty_wallet_settings_v1';
 const walletSyncFingerprints = new Map<string, string>();
-const DEFAULT_WALLET_SETTINGS = { walletBgColor: '#020617', walletShowAvatar: true };
+const DEFAULT_WALLET_SETTINGS = {
+  walletBgColor: '#020617',
+  walletShowAvatar: true,
+  walletShowHeroImage: false,
+};
 
 export interface WalletPassSettings {
   walletBgColor: string;
   walletShowAvatar: boolean;
+  walletShowHeroImage: boolean;
 }
 
 export function getWalletPassSettings(pageId: string): WalletPassSettings {
@@ -41,6 +46,9 @@ export function getWalletPassSettings(pageId: string): WalletPassSettings {
       walletShowAvatar: typeof settings.walletShowAvatar === 'boolean'
         ? settings.walletShowAvatar
         : DEFAULT_WALLET_SETTINGS.walletShowAvatar,
+      walletShowHeroImage: typeof settings.walletShowHeroImage === 'boolean'
+        ? settings.walletShowHeroImage
+        : DEFAULT_WALLET_SETTINGS.walletShowHeroImage,
     };
   } catch {
     return DEFAULT_WALLET_SETTINGS;
@@ -48,7 +56,11 @@ export function getWalletPassSettings(pageId: string): WalletPassSettings {
 }
 
 export function saveWalletPassSettings(pageId: string, settings: WalletPassSettings): void {
-  if (!/^#[0-9a-fA-F]{6}$/.test(settings.walletBgColor) || typeof settings.walletShowAvatar !== 'boolean') {
+  if (
+    !/^#[0-9a-fA-F]{6}$/.test(settings.walletBgColor) ||
+    typeof settings.walletShowAvatar !== 'boolean' ||
+    typeof settings.walletShowHeroImage !== 'boolean'
+  ) {
     throw new Error('Invalid Google Wallet settings');
   }
   try {
@@ -79,6 +91,7 @@ const walletFingerprint = (page: SiratyPage, settings: WalletPassSettings) => JS
   maintenance: page.maintenance,
   walletBgColor: settings.walletBgColor.toUpperCase(),
   walletShowAvatar: settings.walletShowAvatar,
+  walletShowHeroImage: settings.walletShowAvatar && settings.walletShowHeroImage,
 });
 
 export function markWalletPassSynced(page: SiratyPage, settings: WalletPassSettings): void {

@@ -55,6 +55,15 @@ const imageUrl = (value: string | undefined): string | null => {
   return null;
 };
 
+const getDefaultProfileView = (page: SiratyPage): 'bio' | 'cv' =>
+  page.mode === 'cv'
+    ? 'cv'
+    : page.mode === 'bio'
+      ? 'bio'
+      : page.design_config?.default_link_view === 'portfolio'
+        ? 'cv'
+        : 'bio';
+
 export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   page,
   displayLocale,
@@ -63,7 +72,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   onLinkClick,
   onActionEvent,
 }) => {
-  const [view, setView] = useState<'bio' | 'cv'>(page.mode === 'cv' ? 'cv' : 'bio');
+  const [view, setView] = useState<'bio' | 'cv'>(() => getDefaultProfileView(page));
   const [cvSection, setCvSection] = useState<CvSection>('experience');
   const [projectFilter, setProjectFilter] = useState('all');
   const [copied, setCopied] = useState(false);
@@ -75,7 +84,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   if (page.maintenance) {
     return (
       <main dir={isAr ? 'rtl' : 'ltr'} className="grid min-h-[70vh] place-items-center bg-slate-950 p-6 text-center text-white">
-        <section className="max-w-md rounded-3xl border border-white/15 bg-white/10 p-8 backdrop-blur-xl">
+        <section className="max-w-md rounded-3xl border border-white/15 bg-white/10 p-8 backdrop-blur-md">
           <h1 className="text-2xl font-bold">{isAr ? 'الصفحة متاحة قريبًا' : 'This page is taking a short break'}</h1>
           <p className="mt-3 leading-7 text-slate-200">
             {page.maintenance_message || (isAr ? 'المالك يحدّث الصفحة حاليًا. يرجى المحاولة لاحقًا.' : 'The owner is updating this page. Please try again later.')}
@@ -141,7 +150,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
     .toUpperCase();
 
   useEffect(() => {
-    setView(page.mode === 'cv' ? 'cv' : 'bio');
+    setView(getDefaultProfileView(page));
     setCvSection(
       page.experiences.length
         ? 'experience'
@@ -347,7 +356,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
     <main
       dir={isAr ? 'rtl' : 'ltr'}
       lang={displayLocale}
-      className={`public-profile-root ${fontClass} min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden px-3 pb-24 pt-4 sm:px-6 sm:py-8 lg:pb-12`}
+      className={`public-profile-root ${fontClass} min-h-[100dvh] w-full max-w-[100vw] overflow-x-clip px-3 pb-24 pt-4 sm:px-6 sm:py-8 lg:pb-12`}
       style={{ background: page.design_config?.custom_bg || theme.pageBg }}
     >
       {page.design_config?.bg_pattern && page.design_config.bg_pattern !== 'none' && (
@@ -963,7 +972,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
       {dockVisible && (
         <nav
-          className="glass-flyout fixed inset-x-3 bottom-3 z-40 flex items-center gap-2 rounded-2xl p-2 shadow-2xl md:hidden no-print"
+          className="glass-flyout mobile-safe-dock fixed z-40 flex items-center gap-2 rounded-2xl p-2 shadow-2xl md:hidden no-print"
           aria-label={isAr ? 'إجراءات سريعة' : 'Quick actions'}
         >
           {whatsappHref ? (
@@ -1012,7 +1021,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
       <dialog
         ref={projectDialogRef}
-        className="m-auto max-h-[90vh] max-w-[min(92vw,1100px)] overflow-visible rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/80"
+        className="project-lightbox-dialog m-auto overflow-visible rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/80"
         onClose={() => setLightboxProject(null)}
         onClick={(event) => {
           if (event.target === projectDialogRef.current) setLightboxProject(null);
@@ -1032,7 +1041,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             <img
               src={imageUrl(lightboxProject.image_url) || undefined}
               alt={lightboxProject.title}
-              className="max-h-[85vh] max-w-full rounded-xl object-contain"
+              className="project-lightbox-image max-w-full rounded-xl object-contain"
             />
             <p className="px-2 py-2 text-sm font-semibold text-slate-900">{lightboxProject.title}</p>
           </div>
@@ -1051,12 +1060,12 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       </p>
 
       {fallbackAction && (
-        <div className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="presentation">
+        <div className="modal-viewport-overlay no-print fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm" role="presentation">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="profile-fallback-title"
-            className="w-full max-w-md rounded-3xl border border-white/60 bg-white p-5 text-slate-900 shadow-2xl"
+            className="modal-viewport-panel w-full max-w-md rounded-3xl border border-white/60 bg-white p-5 text-slate-900 shadow-2xl"
             dir={isAr ? 'rtl' : 'ltr'}
           >
             <div className="flex items-start justify-between gap-3">

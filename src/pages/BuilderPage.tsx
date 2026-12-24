@@ -264,7 +264,7 @@ export const BuilderPage: React.FC = () => {
   return (
     <div className="builder-shell flex min-h-[100dvh] flex-col overflow-hidden" dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Studio Top Bar */}
-      <div className="builder-header sticky top-0 z-30 h-14 shrink-0 border-b border-slate-200/80 bg-white/95 px-2.5 backdrop-blur-xl sm:px-4">
+      <div className="builder-header sticky top-0 z-30 h-14 shrink-0 border-b border-slate-200/80 bg-white/95 px-2.5 backdrop-blur-md sm:px-4">
         <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             <Link

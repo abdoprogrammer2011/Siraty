@@ -144,7 +144,7 @@ export const Navbar: React.FC = () => {
       {open && (
         <div
           id="mobile-navigation"
-          className="glass-flyout flyout-enter absolute inset-x-3 top-full mt-2 space-y-3 rounded-3xl p-4 lg:hidden"
+          className="glass-flyout safe-area-flyout flyout-enter absolute top-full mt-2 space-y-3 rounded-3xl p-4 lg:hidden"
           role="navigation"
           aria-label={locale === 'ar' ? 'التنقل' : 'Mobile navigation'}
         >

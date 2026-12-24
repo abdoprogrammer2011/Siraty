@@ -27,6 +27,11 @@ const QUICK_PLATFORMS: LinkPlatform[] = [
 export const LinksTab: React.FC<LinksTabProps> = ({ page, onChange }) => {
   const { locale } = useI18n();
   const isAr = locale === 'ar';
+  const defaultLinkView = page.mode === 'cv'
+    ? 'portfolio'
+    : page.mode === 'bio'
+      ? 'bio'
+      : page.design_config?.default_link_view || 'bio';
 
   const addLink = (platform: LinkPlatform) => {
     const meta = PLATFORM_META[platform];
@@ -76,6 +81,31 @@ export const LinksTab: React.FC<LinksTabProps> = ({ page, onChange }) => {
 
   return (
     <div className="space-y-5">
+      <label className="block rounded-2xl border border-slate-200 bg-white p-4">
+        <span className="block text-sm font-semibold text-slate-800">
+          {isAr ? 'الصفحة الافتراضية عند فتح الرابط' : 'Default view when opening the profile link'}
+        </span>
+        <select
+          value={defaultLinkView}
+          disabled={page.mode !== 'both'}
+          onChange={(event) => onChange({
+            design_config: {
+              ...page.design_config,
+              default_link_view: event.target.value as 'bio' | 'portfolio',
+            },
+          })}
+          className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <option value="bio">{isAr ? 'النبذة والروابط' : 'Bio and links'}</option>
+          <option value="portfolio">{isAr ? 'السيرة الذاتية والأعمال' : 'CV and portfolio'}</option>
+        </select>
+        <span className="mt-2 block text-xs text-slate-500">
+          {page.mode === 'both'
+            ? isAr ? 'الرابط العام يفتح هذا العرض مباشرة' : 'The public profile link opens this view directly'
+            : isAr ? 'غيّر نمط الصفحة إلى النبذة والسيرة الذاتية لتحديد العرض الافتراضي' : 'Set the page mode to Bio and CV to choose the default view'}
+        </span>
+      </label>
+
       <div>
         <p className="mb-2 text-xs font-bold text-slate-700">
           {isAr ? 'إضافة سريعة لمنصة' : 'Quick add platform'}

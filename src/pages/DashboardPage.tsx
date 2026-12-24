@@ -163,9 +163,10 @@ export const DashboardPage: React.FC = () => {
   })();
 
   return (
-    <main className="studio-grid mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="dashboard-metal dashboard-canvas min-h-[calc(100dvh-4.5rem)] px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="dashboard-content mx-auto min-w-0 max-w-7xl">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+      <div className="dashboard-header mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 sm:p-6">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 sm:text-3xl">{t.dashTitle}</h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -217,7 +218,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={handleCreate}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-900"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>{t.newPageBtn}</span>
@@ -233,13 +234,13 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {upgradeRequests.length > 0 && (
-        <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="upgrade-status-title">
+        <section className="dashboard-panel mb-8 rounded-3xl p-5" aria-labelledby="upgrade-status-title">
           <h2 id="upgrade-status-title" className="text-sm font-bold text-slate-900">
             {isAr ? 'حالة طلبات الترقية' : 'Upgrade request status'}
           </h2>
           <div className="mt-3 grid gap-2">
             {upgradeRequests.slice(0, 3).map((request) => (
-              <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+              <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-3">
                 <div>
                   <p className="text-xs font-semibold text-slate-700">
                     {request.plan_cycle === 'annual' ? (isAr ? 'سنوي' : 'Annual') : (isAr ? 'شهري' : 'Monthly')} · {request.amount_egp} {isAr ? 'ج.م' : 'EGP'}
@@ -268,22 +269,22 @@ export const DashboardPage: React.FC = () => {
       )}
 
       <section className="mb-8 grid gap-3 sm:grid-cols-3" aria-label={isAr ? 'ملخص الشهر' : 'Monthly summary'}>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="dashboard-panel min-w-0 rounded-3xl p-4">
           <p className="text-xs font-bold text-slate-500">{isAr ? 'الروابط الأعلى نقرًا' : 'Top clicked link'}</p>
-          <p className="mt-2 font-bold text-slate-900">{pages.flatMap((page) => page.links).sort((a,b) => (b.clicks || 0) - (a.clicks || 0))[0]?.label || (isAr ? 'لا توجد بيانات بعد' : 'No data yet')}</p>
+          <p className="mt-2 break-words font-bold text-slate-900">{pages.flatMap((page) => page.links).sort((a,b) => (b.clicks || 0) - (a.clicks || 0))[0]?.label || (isAr ? 'لا توجد بيانات بعد' : 'No data yet')}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="dashboard-panel rounded-3xl p-4">
           <p className="text-xs font-bold text-slate-500">{isAr ? 'الـ Leads خلال 30 يومًا' : 'Leads in 30 days'}</p>
           <p className="mt-2 text-2xl font-bold text-slate-900">{monthlyLeadsCount}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="dashboard-panel rounded-3xl p-4">
           <p className="text-xs font-bold text-slate-500">{isAr ? 'حالة الترقية' : 'Upgrade status'}</p>
           <p className="mt-2 font-bold text-slate-900">{upgradeRequests[0]?.status || (isAr ? 'لا يوجد طلب' : 'No request')}</p>
         </div>
       </section>
 
       {proSource && (
-        <section className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${proSource.tone}`} aria-label={isAr ? 'حالة اشتراك Pro' : 'Pro subscription status'}>
+        <section className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border px-4 py-3 ${proSource.tone}`} aria-label={isAr ? 'حالة اشتراك Pro' : 'Pro subscription status'}>
           <div className="flex items-center gap-2">
             <Crown className="h-5 w-5" aria-hidden="true" />
             <div>
@@ -307,30 +308,32 @@ export const DashboardPage: React.FC = () => {
       )}
 
       {/* KPI Row */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+      <section className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={isAr ? 'إحصائيات الصفحة' : 'Profile statistics'}>
         {[
           { label: t.totalViews, value: totalViews.toLocaleString(), icon: Eye },
           { label: t.totalClicks, value: totalClicks.toLocaleString(), icon: MousePointerClick },
           { label: t.clickRate, value: `${ctr}%`, icon: BarChart3 },
           { label: t.totalPages, value: String(pages.length), icon: FileText },
-        ].map((stat) => {
+        ].map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <div key={stat.label} className="glass-surface rounded-2xl p-5">
+            <div key={stat.label} className={`dashboard-panel rounded-3xl p-5 ${index === 0 ? 'dashboard-feature-stat' : ''}`}>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-600">{stat.label}</span>
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/70 bg-white/70 text-slate-500">
+                <span className={`text-xs font-medium ${index === 0 ? 'text-white/75' : 'text-slate-600'}`}>{stat.label}</span>
+                <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${
+                  index === 0 ? 'border-white/15 bg-white/10 text-white/85' : 'border-slate-200/70 bg-white/70 text-slate-500'
+                }`}>
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
               </div>
-              <p className="mt-3 text-3xl font-semibold tabular-nums text-slate-900">{stat.value}</p>
+              <p className={`mt-3 text-3xl font-semibold tabular-nums ${index === 0 ? 'text-white' : 'text-slate-900'}`}>{stat.value}</p>
             </div>
           );
         })}
       </section>
 
       {/* 7-Day Trend Chart */}
-      <section className="glass-surface mb-8 rounded-2xl p-5 sm:p-6">
+      <section className="dashboard-panel mb-8 rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <h2 className="text-base font-extrabold text-slate-900">{t.analyticsTitle}</h2>
           <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
@@ -377,7 +380,7 @@ export const DashboardPage: React.FC = () => {
             ))}
           </div>
         ) : pages.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <div className="rounded-3xl border border-dashed border-slate-300/80 bg-white/75 p-8 text-center sm:p-12">
             <FileText className="mx-auto h-10 w-10 text-slate-400 mb-3" />
             <p className="text-base font-bold text-slate-800">
               {isAr ? 'لسه معملتش أي صفحة' : "You haven't created any page yet"}
@@ -396,7 +399,7 @@ export const DashboardPage: React.FC = () => {
             {pages.map((page) => (
               <article
                 key={page.id}
-                className="feature-card glass-surface flex flex-col rounded-2xl p-5"
+                className="dashboard-panel flex min-w-0 flex-col rounded-3xl p-5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -442,7 +445,7 @@ export const DashboardPage: React.FC = () => {
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   <Link
                     to={`/builder/${page.id}`}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 text-xs font-semibold text-white transition-colors hover:bg-emerald-900"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-950 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     <span>{t.editBtn}</span>
@@ -643,13 +646,13 @@ export const DashboardPage: React.FC = () => {
       {/* Pro Upgrade Modal (InstaPay / Vodafone Cash ready for Egypt!) */}
       {upgradeOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           onClick={() => setUpgradeOpen(false)}
         >
           <div
-            className="glass-flyout flyout-enter w-full max-w-md rounded-3xl p-6"
+            className="modal-viewport-panel glass-flyout flyout-enter w-full max-w-md overflow-y-auto rounded-3xl p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between mb-4">
@@ -808,6 +811,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </main>
   );
 };

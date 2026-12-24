@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   BadgeCheck,
@@ -53,8 +53,16 @@ export const ProfileRenderer: React.FC<ProfileRendererProps> = ({
   const bio = localeContent?.bio?.trim() || alternateContent?.bio?.trim() || page.bio;
   const location = localeContent?.location?.trim() || alternateContent?.location?.trim() || page.location;
 
-  const [activeTab, setActiveTab] = useState<'bio' | 'cv'>(page.mode === 'cv' ? 'cv' : 'bio');
+  const [activeTab, setActiveTab] = useState<'bio' | 'cv'>(() =>
+    page.mode === 'cv' || (page.mode === 'both' && cfg.default_link_view === 'portfolio') ? 'cv' : 'bio'
+  );
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveTab(
+      page.mode === 'cv' || (page.mode === 'both' && cfg.default_link_view === 'portfolio') ? 'cv' : 'bio'
+    );
+  }, [cfg.default_link_view, page.mode]);
 
   const effectiveTab: 'bio' | 'cv' =
     page.mode === 'bio' ? 'bio' : page.mode === 'cv' ? 'cv' : activeTab;

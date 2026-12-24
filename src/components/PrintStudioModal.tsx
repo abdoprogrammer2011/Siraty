@@ -165,8 +165,8 @@ export const PrintStudioModal: React.FC<{ open: boolean; page: SiratyPage; isAr:
   })();
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm" role="presentation">
-      <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="max-h-[95vh] w-full max-w-6xl overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl sm:p-6">
+    <div className="modal-viewport-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm" role="presentation">
+      <section role="dialog" aria-modal="true" dir={isAr ? 'rtl' : 'ltr'} className="modal-viewport-panel w-full max-w-6xl overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-emerald-700">Print Studio · Pro</p>

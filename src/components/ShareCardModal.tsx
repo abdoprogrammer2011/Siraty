@@ -136,13 +136,13 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(whatsappShareText)}`;
 
   return (
-    <div className="space-y-5">
+    <div className="share-card-panel min-w-0 space-y-5">
       {/* Shareable URL */}
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <label className="block text-xs font-bold text-slate-600 mb-2">
           {isAr ? 'رابط صفحتك المباشر' : 'Your Direct Share Link'}
         </label>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <input
             type="text"
             readOnly
@@ -199,7 +199,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
                 key={fmt}
                 type="button"
                 onClick={() => setFormat(fmt)}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
+                className={`min-h-10 rounded-lg px-2.5 py-2 transition-colors ${
                   format === fmt ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
                 }`}
               >
@@ -283,7 +283,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
               {isAr ? 'حطه على كارت الشغل أو البروشور أو المحل.' : 'Add it to business cards, flyers, or your desk.'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-600">{isAr ? 'اللون:' : 'Color:'}</span>
             {['#0f172a', '#059669', '#0284c7', '#7c3aed', '#e11d48'].map((c) => (
               <button
@@ -291,7 +291,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ page, locale, co
                 type="button"
                 aria-label={c}
                 onClick={() => setQrColor(c)}
-                className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                className={`h-10 w-10 shrink-0 rounded-full border-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                   qrColor === c ? 'border-slate-900 scale-110' : 'border-transparent'
                 }`}
                 style={{ backgroundColor: c }}
@@ -345,14 +345,14 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({ page, locale, op
   if (!open || !page) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm no-print"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm no-print"
       role="dialog"
       aria-modal="true"
       dir={displayLocale === 'ar' ? 'rtl' : 'ltr'}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200"
+        className="modal-viewport-panel w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">

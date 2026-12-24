@@ -30,14 +30,14 @@ supabase secrets set GEMINI_API_KEY=your_gemini_key`;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="supabase-setup-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto"
+        className="modal-viewport-panel w-full max-w-xl rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 mb-5">

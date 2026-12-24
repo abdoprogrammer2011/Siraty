@@ -860,7 +860,7 @@ export const AdminPage: React.FC = () => {
       {/* BAN MODAL */}
       {banTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           onClick={() => setBanTarget(null)}
@@ -868,7 +868,7 @@ export const AdminPage: React.FC = () => {
           <form
             onSubmit={handleConfirmBan}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+            className="modal-viewport-panel w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2 text-red-600">

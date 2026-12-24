@@ -33,20 +33,44 @@ function wrapLines(
   maxLines = 2
 ): string[] {
   const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let line = '';
+  const lines = [''];
+  let overflow = false;
   for (const word of words) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      lines.push(line);
-      line = word;
-      if (lines.length === maxLines - 1) break;
-    } else {
-      line = test;
+    let lineIndex = lines.length - 1;
+    const candidate = lines[lineIndex] ? `${lines[lineIndex]} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      lines[lineIndex] = candidate;
+      continue;
     }
+    if (lines[lineIndex]) {
+      if (lines.length === maxLines) {
+        overflow = true;
+        break;
+      }
+      lines.push('');
+      lineIndex++;
+    }
+    for (const character of word) {
+      if (ctx.measureText(lines[lineIndex] + character).width > maxWidth && lines[lineIndex]) {
+        if (lines.length === maxLines) {
+          overflow = true;
+          break;
+        }
+        lines.push('');
+        lineIndex++;
+      }
+      lines[lineIndex] += character;
+    }
+    if (overflow) break;
   }
-  if (line) lines.push(line);
-  return lines.slice(0, maxLines);
+  if (overflow && lines.length) {
+    let last = lines[lines.length - 1];
+    while (last && ctx.measureText(`${last}…`).width > maxWidth) {
+      last = [...last].slice(0, -1).join('');
+    }
+    lines[lines.length - 1] = `${last}…`;
+  }
+  return lines.filter(Boolean);
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -137,7 +161,7 @@ export async function generateWhatsAppCardDataUrl(
 
   if (format === 'landscape') {
     // Inner card
-    const pad = 48;
+    const pad = 56;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.22)';
     ctx.shadowBlur = 40;
@@ -179,26 +203,29 @@ export async function generateWhatsAppCardDataUrl(
     ctx.textAlign = textAlign;
 
     // Avatar
-    const avR = 64;
+    const avR = 52;
     const avCx = isAr ? contentX - avR : contentX + avR;
-    const avCy = pad + 116;
+    const avCy = pad + 108;
     drawAvatar(ctx, avatarImg, avCx, avCy, avR, displayName, accent, fontFamily);
 
     // Name & headline
     ctx.fillStyle = theme.canvasTextPrimary;
-    ctx.font = `800 50px ${fontFamily}`;
+    ctx.font = `600 46px ${fontFamily}`;
     const nameLines = wrapLines(ctx, displayName, 620, 2);
-    nameLines.forEach((line, index) => ctx.fillText(line, contentX, pad + 250 + index * 54));
+    let textY = pad + 192;
+    nameLines.forEach((line, index) => ctx.fillText(line, contentX, textY + index * 48));
+    textY += nameLines.length * 48 + 12;
 
     ctx.fillStyle = accent;
-    ctx.font = `600 28px ${fontFamily}`;
+    ctx.font = `500 27px ${fontFamily}`;
     const hLines = wrapLines(ctx, headline || '', 620, 2);
-    hLines.forEach((ln, i) => ctx.fillText(ln, contentX, pad + 300 + i * 38));
+    hLines.forEach((ln, i) => ctx.fillText(ln, contentX, textY + i * 34));
+    textY += hLines.length * 34 + 12;
 
     if (location) {
       ctx.fillStyle = theme.canvasTextSecondary;
-      ctx.font = `500 24px ${fontFamily}`;
-      ctx.fillText(location, contentX, pad + 392);
+      ctx.font = `400 22px ${fontFamily}`;
+      ctx.fillText(wrapLines(ctx, location, 620, 1)[0] || '', contentX, textY);
     }
 
     // URL pill
@@ -212,7 +239,7 @@ export async function generateWhatsAppCardDataUrl(
     ctx.font = `700 24px ${fontFamily}`;
     ctx.textAlign = 'center';
     ctx.direction = 'ltr';
-    ctx.fillText(shortUrl.slice(0, 38), pillX + pillW / 2, pillY + 36);
+    ctx.fillText(wrapLines(ctx, shortUrl, pillW - 40, 1)[0] || '', pillX + pillW / 2, pillY + 36);
     ctx.direction = isAr ? 'rtl' : 'ltr';
 
     if (!page.hide_watermark) {
@@ -239,7 +266,7 @@ export async function generateWhatsAppCardDataUrl(
 
     // Top accent pill
     const centerX = dims.w / 2;
-    let y = padY + (format === 'story' ? 120 : 76);
+    let y = padY + (format === 'story' ? 120 : 64);
 
     // Brand badge at top
     ctx.fillStyle = accent;
@@ -250,20 +277,20 @@ export async function generateWhatsAppCardDataUrl(
     ctx.textAlign = 'center';
     ctx.fillText(isAr ? 'سيرتي • SIRATY' : 'SIRATY • سيرتي', centerX, padY + 65);
 
-    y += format === 'story' ? 120 : 88;
+    y += format === 'story' ? 120 : 64;
 
     // Avatar
-    const avR = format === 'story' ? 116 : 92;
+    const avR = format === 'story' ? 116 : 80;
     drawAvatar(ctx, avatarImg, centerX, y, avR, displayName, accent, fontFamily);
-    y += avR + (format === 'story' ? 78 : 62);
+    y += avR + (format === 'story' ? 78 : 40);
 
     // Display Name
     ctx.fillStyle = theme.canvasTextPrimary;
     ctx.font = `800 ${format === 'story' ? 68 : 56}px ${fontFamily}`;
     ctx.textAlign = 'center';
     const nameLines = wrapLines(ctx, displayName, cardW - 120, 2);
-    nameLines.forEach((ln, index) => ctx.fillText(ln, centerX, y + index * (format === 'story' ? 58 : 48)));
-    y += nameLines.length * (format === 'story' ? 58 : 48) + (format === 'story' ? 18 : 10);
+    nameLines.forEach((ln, index) => ctx.fillText(ln, centerX, y + index * (format === 'story' ? 58 : 46)));
+    y += nameLines.length * (format === 'story' ? 58 : 46) + (format === 'story' ? 18 : 12);
 
     // Headline
     ctx.fillStyle = accent;
@@ -271,8 +298,9 @@ export async function generateWhatsAppCardDataUrl(
     const hLines = wrapLines(ctx, headline || '', cardW - 120, 2);
     hLines.forEach((ln) => {
       ctx.fillText(ln, centerX, y);
-      y += format === 'story' ? 48 : 40;
+      y += format === 'story' ? 48 : 36;
     });
+    if (hLines.length) y += format === 'story' ? 0 : 8;
 
     // Location & mode pill
     if (location || page.availability) {
@@ -286,7 +314,7 @@ export async function generateWhatsAppCardDataUrl(
         centerX,
         y
       );
-      y += format === 'story' ? 64 : 42;
+      y += format === 'story' ? 64 : 36;
     }
 
     // QR box
@@ -311,19 +339,19 @@ export async function generateWhatsAppCardDataUrl(
     ctx.fillText(
       isAr ? 'امسح الكود أو افتح الرابط للتواصل' : 'Scan QR or open link to connect',
       centerX,
-      qrY + qrSize + 58
+      qrY + qrSize + (format === 'story' ? 58 : 44)
     );
 
     // URL pill
     const pillW = Math.min(cardW - 100, Math.max(360, shortUrl.length * 19 + 88));
-    const pillY = qrY + qrSize + (format === 'story' ? 92 : 76);
-    drawRoundRect(ctx, centerX - pillW / 2, pillY, pillW, 66, 33);
+    const pillY = qrY + qrSize + (format === 'story' ? 92 : 60);
+    drawRoundRect(ctx, centerX - pillW / 2, pillY, pillW, 58, 29);
     ctx.fillStyle = accent;
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 28px ${fontFamily}`;
     ctx.direction = 'ltr';
-    ctx.fillText(shortUrl.slice(0, 36), centerX, pillY + 42);
+    ctx.fillText(wrapLines(ctx, shortUrl, pillW - 48, 1)[0] || '', centerX, pillY + 38);
     ctx.direction = isAr ? 'rtl' : 'ltr';
 
     if (!page.hide_watermark) {
