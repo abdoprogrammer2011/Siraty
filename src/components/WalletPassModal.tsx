@@ -42,7 +42,7 @@ export const WalletPassModal: React.FC<WalletPassModalProps> = ({ open, page, is
     setWalletLoading(true);
     setWalletError('');
     try {
-      const result = await createGoogleWalletSaveLink(page.id, buildProfileUrl(page.username));
+      const result = await createGoogleWalletSaveLink(page.id);
       setSaveQr(await QRCode.toDataURL(buildProfileUrl(page.username), { width: 360, margin: 2 }));
       onTrackEvent?.('wallet_google', { provider: 'google' });
       const opened = window.open(result.saveUrl, '_blank', 'noopener,noreferrer');

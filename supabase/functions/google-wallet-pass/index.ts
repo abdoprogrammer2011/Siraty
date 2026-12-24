@@ -2,7 +2,11 @@ import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { importPKCS8, SignJWT } from 'npm:jose@5.9.6';
 
-const FIXED_GENERIC_CLASS_ID = '3388000000023278532.siraty_profile_v1';
+const WALLET_ISSUER_ID = '3388000000023278532';
+const FIXED_GENERIC_CLASS_ID = `${WALLET_ISSUER_ID}.siraty_profile_v1`;
+const WALLET_API = 'https://walletobjects.googleapis.com/walletobjects/v1';
+const WALLET_SCOPE = 'https://www.googleapis.com/auth/wallet_object.issuer';
+const PUBLIC_ORIGIN = 'https://siraty-five.vercel.app';
 
 const cors = (req: Request) => {
   const origin = req.headers.get('Origin') || '';
@@ -29,17 +33,106 @@ const json = (req: Request, status: number, body: unknown) =>
 const cleanText = (value: unknown, max = 120) =>
   typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/<[^>]*>/g, '').trim().slice(0, max) : '';
 
-const isHttpsUrl = (value: unknown) => {
-  if (typeof value !== 'string' || value.length > 2048) return false;
+type WalletSigningKey = Awaited<ReturnType<typeof importPKCS8>>;
+
+const logGoogleError = async (event: string, response: Response) => {
+  const rawBody = await response.text();
+  let error: unknown = rawBody;
   try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
+    error = JSON.parse(rawBody);
   } catch {
-    return false;
+    // Keep the response text when Google does not return JSON.
   }
+  console.error(JSON.stringify({ event, status: response.status, error }));
 };
 
-serve(async (req) => {
+const getGoogleAccessToken = async (serviceEmail: string, key: WalletSigningKey) => {
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = await new SignJWT({
+    iss: serviceEmail,
+    sub: serviceEmail,
+    scope: WALLET_SCOPE,
+  })
+    .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
+    .setIssuedAt(now)
+    .setExpirationTime(now + 3600)
+    .setAudience('https://oauth2.googleapis.com/token')
+    .sign(key);
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    await logGoogleError('google-wallet-oauth-error', response);
+    throw new Error('Google Wallet authorization failed');
+  }
+  const tokenData: unknown = await response.json();
+  if (
+    !tokenData || typeof tokenData !== 'object' ||
+    !('access_token' in tokenData) || typeof tokenData.access_token !== 'string'
+  ) {
+    throw new Error('Google Wallet returned an invalid OAuth response');
+  }
+  return tokenData.access_token;
+};
+
+const syncGenericObject = async <T extends { id: string }>(accessToken: string, object: T) => {
+  const objectUrl = `${WALLET_API}/genericObject/${encodeURIComponent(String(object.id))}`;
+  const patchBody = JSON.stringify({ ...object, heroImage: null });
+  const getResponse = await fetch(objectUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(8000),
+  });
+
+  let method: 'PATCH' | 'POST';
+  let url: string;
+  if (getResponse.status === 404) {
+    method = 'POST';
+    url = `${WALLET_API}/genericObject`;
+  } else if (getResponse.ok) {
+    method = 'PATCH';
+    url = objectUrl;
+  } else {
+    await logGoogleError('google-wallet-object-get-error', getResponse);
+    throw new Error('Google Wallet object lookup failed');
+  }
+
+  let response = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: method === 'PATCH' ? patchBody : JSON.stringify(object),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (method === 'POST' && response.status === 409) {
+    method = 'PATCH';
+    response = await fetch(objectUrl, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: patchBody,
+      signal: AbortSignal.timeout(8000),
+    });
+  }
+
+  if (!response.ok) {
+    await logGoogleError('google-wallet-object-upsert-error', response);
+    throw new Error('Google Wallet object upsert failed');
+  }
+  return method === 'POST' ? 'created' : 'updated';
+};
+
+serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors(req) });
   }
@@ -51,13 +144,19 @@ serve(async (req) => {
   if (length > 32_000) return json(req, 413, { error: 'Request too large' });
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return json(req, 400, { error: 'Invalid request' });
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return json(req, 400, { error: 'Invalid request' });
   }
+  const action = body.action === undefined ? 'create' : body.action;
+  if (action !== 'create' && action !== 'patch' && action !== 'diagnostic') {
+    return json(req, 400, { error: 'Invalid action' });
+  }
   const pageId = cleanText(body.pageId, 80);
-  const canonicalUrl = typeof body.canonicalUrl === 'string' ? body.canonicalUrl : '';
-  if (!pageId) return json(req, 400, { error: 'Invalid page' });
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -69,9 +168,65 @@ serve(async (req) => {
     const { data: authData, error: authError } = await admin.auth.getUser(token);
     if (authError || !authData.user) return json(req, 401, { error: 'Invalid session' });
 
+    const issuerId = Deno.env.get('GOOGLE_WALLET_ISSUER_ID') || '';
+    const serviceEmail = Deno.env.get('GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL') || '';
+    const privateKey = (Deno.env.get('GOOGLE_WALLET_PRIVATE_KEY') || '').replace(/\\n/g, '\n');
+    if (action === 'diagnostic') {
+      const { data: account, error: accountError } = await admin
+        .from('accounts')
+        .select('role')
+        .eq('id', authData.user.id)
+        .maybeSingle();
+      if (accountError) return json(req, 500, { error: 'Could not verify diagnostic access' });
+      if (account?.role !== 'admin') return json(req, 403, { error: 'Admin access required' });
+
+      const checks = {
+        issuerMatchesClass: issuerId === WALLET_ISSUER_ID,
+        privateKeyParses: false,
+        serviceAccountAuthenticated: false,
+        genericClassReadable: false,
+      };
+      if (!serviceEmail || !privateKey) return json(req, 200, { ok: false, checks });
+
+      let key: WalletSigningKey;
+      try {
+        key = await importPKCS8(privateKey, 'RS256');
+        checks.privateKeyParses = true;
+      } catch {
+        console.error('Google Wallet diagnostic: service-account private key could not be parsed.');
+        return json(req, 200, { ok: false, checks });
+      }
+
+      let accessToken: string;
+      try {
+        accessToken = await getGoogleAccessToken(serviceEmail, key);
+        checks.serviceAccountAuthenticated = true;
+      } catch {
+        return json(req, 200, { ok: false, checks });
+      }
+
+      const classResponse = await fetch(
+        `${WALLET_API}/genericClass/${encodeURIComponent(FIXED_GENERIC_CLASS_ID)}`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (!classResponse.ok) {
+        await logGoogleError('google-wallet-class-diagnostic-error', classResponse);
+      } else {
+        checks.genericClassReadable = true;
+      }
+      return json(req, 200, { ok: Object.values(checks).every(Boolean), checks });
+    }
+
+    if (!pageId) return json(req, 400, { error: 'Invalid page' });
+    if (issuerId !== WALLET_ISSUER_ID || !serviceEmail || !privateKey) {
+      return json(req, 503, { error: 'Wallet setup is not available' });
+    }
     const { data: page, error: pageError } = await admin
       .from('siraty_pages')
-      .select('id,user_id,display_name,headline,avatar_url,location,instapay,username,is_published,is_banned,noindex,maintenance')
+      .select('id,user_id,display_name,headline,location,instapay,username,is_published,is_banned,noindex,maintenance')
       .eq('id', pageId)
       .eq('user_id', authData.user.id)
       .maybeSingle();
@@ -83,55 +238,37 @@ serve(async (req) => {
     const { data: account } = await admin.from('accounts').select('plan,pro_lifetime').eq('id', authData.user.id).maybeSingle();
     if (account?.plan !== 'pro' && !account?.pro_lifetime) return json(req, 403, { error: 'This feature is not available' });
 
-    const { count } = await admin.from('wallet_pass_requests').select('id', { count: 'exact', head: true })
-      .eq('user_id', authData.user.id).gte('created_at', new Date(Date.now() - 60_000).toISOString());
-    if ((count ?? 0) >= 5) return json(req, 429, { error: 'Please try again shortly' });
-    await admin.from('wallet_pass_requests').insert({ user_id: authData.user.id, page_id: pageId });
-
-    const issuerId = Deno.env.get('GOOGLE_WALLET_ISSUER_ID') || '';
-    const serviceEmail = Deno.env.get('GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL') || '';
-    const privateKey = (Deno.env.get('GOOGLE_WALLET_PRIVATE_KEY') || '').replace(/\\n/g, '\n');
-    if (!issuerId || !serviceEmail || !privateKey) return json(req, 503, { error: 'Wallet setup is pending' });
-
-    const heroUrl = isHttpsUrl(page.avatar_url) ? page.avatar_url : undefined;
-    const classId = FIXED_GENERIC_CLASS_ID;
-    const objectId = `${issuerId}.siraty.${pageId.slice(0, 8)}`;
-    const originCandidates = [
-      Deno.env.get('PUBLIC_SITE_URL'),
-      Deno.env.get('SITE_URL'),
-      Deno.env.get('VITE_SITE_URL'),
-      req.headers.get('Origin'),
-    ].filter((value): value is string => Boolean(value));
-    let origin = 'https://siraty-five.vercel.app';
-    for (const candidate of originCandidates) {
-      try {
-        const candidateUrl = new URL(candidate);
-        if (candidateUrl.protocol === 'https:' || candidateUrl.hostname === 'localhost') {
-          origin = candidateUrl.origin;
-          break;
-        }
-      } catch {
-        continue;
+    if (action === 'create') {
+      const requestWindow = new Date(Date.now() - 60_000).toISOString();
+      const { count, error: rateError } = await admin.from('wallet_pass_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', authData.user.id)
+        .gte('created_at', requestWindow);
+      if (rateError) {
+        console.error('Google Wallet request rate-limit check failed.');
+        return json(req, 503, { error: 'Wallet service is temporarily unavailable' });
+      }
+      if ((count ?? 0) >= 5) return json(req, 429, { error: 'Please try again shortly' });
+      const { error: requestInsertError } = await admin.from('wallet_pass_requests').insert({
+        user_id: authData.user.id,
+        page_id: pageId,
+      });
+      if (requestInsertError) {
+        console.error('Google Wallet request rate-limit record could not be saved.');
+        return json(req, 503, { error: 'Wallet service is temporarily unavailable' });
       }
     }
-    const canonicalUrl = `${origin}/${encodeURIComponent(page.username)}`;
-    const genericClass = {
-      id: classId,
-      issuerName: { defaultValue: { language: 'en-US', value: 'Siraty' } },
-      programName: { defaultValue: { language: 'en-US', value: 'Siraty Digital Card' } },
-      reviewStatus: 'UNDER_REVIEW',
-    };
+
+    const canonicalUrl = `${PUBLIC_ORIGIN}/${encodeURIComponent(page.username)}`;
+    const objectId = `${WALLET_ISSUER_ID}.siraty.${pageId.slice(0, 8)}`;
     const genericObject = {
       id: objectId,
-      classId,
-      state: 'ACTIVE',
-      reviewStatus: 'UNDER_REVIEW',
+      classId: FIXED_GENERIC_CLASS_ID,
       barcode: {
         type: 'QR_CODE',
         value: canonicalUrl,
         alternateText: 'Siraty profile',
       },
-      heroImage: heroUrl ? { sourceUri: { uri: heroUrl } } : undefined,
       cardTitle: { defaultValue: { language: 'en-US', value: 'Siraty Card' } },
       header: { defaultValue: { language: 'en-US', value: cleanText(page.display_name, 80) || 'Siraty' } },
       subheader: { defaultValue: { language: 'en-US', value: cleanText(page.headline, 120) } },
@@ -140,57 +277,56 @@ serve(async (req) => {
         page.location ? { id: 'location', header: 'Location', body: cleanText(page.location, 80) } : null,
         page.instapay ? { id: 'instapay', header: 'InstaPay', body: cleanText(page.instapay, 80) } : null,
       ].filter(Boolean),
-      linksModuleData: { uris: [{ uri: canonicalUrl, description: { defaultValue: { language: 'en-US', value: 'Open profile' } } }] },
+      linksModuleData: {
+        uris: [{
+          uri: canonicalUrl,
+          description: { defaultValue: { language: 'en-US', value: 'Open profile' } },
+        }],
+      },
     };
 
-    const key = await importPKCS8(privateKey, 'RS256');
-    const now = Math.floor(Date.now() / 1000);
-    if (body.action === 'patch') {
-      try {
-        const assertion = await new SignJWT({
-          iss: serviceEmail,
-          sub: serviceEmail,
-          scope: 'https://www.googleapis.com/auth/wallet_object.issuer',
-        })
-          .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
-          .setIssuedAt(now)
-          .setExpirationTime(now + 3600)
-          .setAudience('https://oauth2.googleapis.com/token')
-          .sign(key);
-        const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            assertion,
-          }),
-          signal: AbortSignal.timeout(8000),
-        });
-        if (tokenResponse.ok) {
-          const tokenJson = await tokenResponse.json();
-          const accessToken = typeof tokenJson.access_token === 'string' ? tokenJson.access_token : '';
-          if (accessToken) {
-            await fetch(`https://walletobjects.googleapis.com/walletobjects/v1/genericObject/${encodeURIComponent(objectId)}`, {
-              method: 'PATCH',
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify(genericObject),
-              signal: AbortSignal.timeout(8000),
-            });
-          }
-        }
-      } catch {
-        // Save-JWT fallback below keeps profile updates usable if REST patching is unavailable.
-      }
+    let key: WalletSigningKey;
+    try {
+      key = await importPKCS8(privateKey, 'RS256');
+    } catch {
+      console.error('Google Wallet service-account private key could not be parsed.');
+      return json(req, 503, { error: 'Wallet setup is invalid' });
     }
-    const jwt = await new SignJWT({ iss: serviceEmail, aud: 'google', typ: 'savetowallet', payload: { genericObjects: [genericObject], genericClasses: [genericClass] } })
-      .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
-      .setIssuedAt(now)
-      .setExpirationTime(now + 15 * 60)
-      .sign(key);
-    return json(req, 200, { saveUrl: `https://pay.google.com/gp/v/save/${jwt}`, expiresAt: new Date((now + 15 * 60) * 1000).toISOString() });
+
+    try {
+      const accessToken = await getGoogleAccessToken(serviceEmail, key);
+      await syncGenericObject(accessToken, genericObject);
+      if (action === 'patch') return json(req, 200, { updated: true });
+
+      const now = Math.floor(Date.now() / 1000);
+      const jwt = await new SignJWT({
+        iss: serviceEmail,
+        aud: 'google',
+        typ: 'savetowallet',
+        origins: [PUBLIC_ORIGIN],
+        payload: {
+          genericObjects: [{
+            id: objectId,
+            classId: FIXED_GENERIC_CLASS_ID,
+          }],
+        },
+      })
+        .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
+        .setIssuedAt(now)
+        .setExpirationTime(now + 15 * 60)
+        .sign(key);
+      const saveUrl = `https://pay.google.com/gp/v/save/${jwt}`;
+      if (saveUrl.length >= 1800) {
+        console.error('Google Wallet Save URL exceeded the safe length limit.');
+        return json(req, 500, { error: 'Could not prepare wallet card' });
+      }
+      return json(req, 200, {
+        saveUrl,
+        expiresAt: new Date((now + 15 * 60) * 1000).toISOString(),
+      });
+    } catch {
+      return json(req, 502, { error: 'Could not synchronize Google Wallet card' });
+    }
   } catch {
     return json(req, 500, { error: 'Could not prepare wallet card' });
   }

@@ -7,6 +7,7 @@ import {
   FileText,
   Link2,
   Loader2,
+  LogOut,
   Monitor,
   Palette,
   QrCode,
@@ -36,7 +37,7 @@ type EditorTabId = 'ai' | 'info' | 'links' | 'cv' | 'design' | 'share';
 
 export const BuilderPage: React.FC = () => {
   const { pageId } = useParams();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const { t, locale, isRTL } = useI18n();
   const isAr = locale === 'ar';
   const publicHost = (() => {
@@ -54,6 +55,7 @@ export const BuilderPage: React.FC = () => {
   const [savedFlag, setSavedFlag] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [previewLocale, setPreviewLocale] = useState<'ar' | 'en'>('ar');
 
   useEffect(() => {
@@ -151,6 +153,19 @@ export const BuilderPage: React.FC = () => {
       if (snapshot.page && snapshot.page.user_id === user?.id) setPage(snapshot.page);
     } catch {
       setSaveError('Could not restore the previous snapshot');
+    }
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+      navigate('/', { replace: true });
+    } catch {
+      setSaveError(isAr ? 'تعذر تسجيل الخروج. حاول مرة أخرى.' : 'Could not sign out. Please try again.');
+    } finally {
+      setSigningOut(false);
+      setMoreOpen(false);
     }
   };
 
@@ -314,6 +329,14 @@ export const BuilderPage: React.FC = () => {
                       <ShieldCheck className="h-3.5 w-3.5" /> Admin
                     </Link>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    disabled={signingOut}
+                    className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <LogOut className="h-3.5 w-3.5" /> {t.signOut}
+                  </button>
                 </div>
               )}
             </div>

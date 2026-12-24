@@ -10,7 +10,7 @@ import {
   UpgradeRequestRecord,
   UserAccount,
 } from '../types/siraty';
-import { buildProfileUrl, isSupabaseConfigured, supabase } from './supabase';
+import { isSupabaseConfigured, supabase } from './supabase';
 
 const LOCAL_PAGES_KEY = 'siraty_pages_v1';
 const LOCAL_EVENTS_KEY = 'siraty_events_v1';
@@ -333,8 +333,8 @@ export async function savePage(page: SiratyPage): Promise<SiratyPage> {
     }
     if (cleanPage.is_published) {
       try {
-        const { createGoogleWalletSaveLink } = await import('./googleWallet');
-        void createGoogleWalletSaveLink(cleanPage.id, buildProfileUrl(cleanPage.username), 'patch').catch(() => undefined);
+        const { syncGoogleWalletPass } = await import('./googleWallet');
+        void syncGoogleWalletPass(cleanPage.id).catch(() => undefined);
       } catch {
         // Wallet updates are optional and must never block page saving.
       }

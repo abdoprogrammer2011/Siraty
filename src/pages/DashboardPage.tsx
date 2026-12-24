@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Eye,
   FileText,
-  LogOut,
   MousePointerClick,
   Pencil,
   Plus,
@@ -39,7 +38,7 @@ const PrintStudioModal = lazy(() => import('../components/PrintStudioModal').the
 const WalletPassModal = lazy(() => import('../components/WalletPassModal').then((module) => ({ default: module.WalletPassModal })));
 
 export const DashboardPage: React.FC = () => {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { t, locale } = useI18n();
   const isAr = locale === 'ar';
   const navigate = useNavigate();
@@ -230,19 +229,6 @@ export const DashboardPage: React.FC = () => {
             <FileText className="h-4 w-4" aria-hidden="true" />
             <span>{isAr ? 'رسائل العملاء' : 'Leads'}</span>
           </Link>
-
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut();
-              navigate('/');
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-white"
-            title={t.signOut}
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">{t.signOut}</span>
-          </button>
         </div>
       </div>
 

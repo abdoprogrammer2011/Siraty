@@ -1,18 +1,35 @@
 import React, { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Gift, Globe, LayoutDashboard, Menu, ShieldCheck, X } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Gift, Globe, LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../contexts/AuthContext';
 import { Logo } from './Logo';
 
 export const Navbar: React.FC = () => {
   const { locale, toggleLocale, t } = useI18n();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   const isLanding = location.pathname === '/';
   const isAdmin = user?.role === 'admin';
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      await signOut();
+      setOpen(false);
+      navigate('/', { replace: true });
+    } catch {
+      setSignOutError(locale === 'ar' ? 'تعذر تسجيل الخروج. حاول مرة أخرى.' : 'Could not sign out. Please try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <header className="relative sticky top-0 z-40 px-3 pt-3 no-print">
@@ -63,13 +80,24 @@ export const Navbar: React.FC = () => {
           )}
 
           {user ? (
-            <Link
-              to="/dashboard"
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-900"
-            >
-              <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-              <span>{t.navDashboard}</span>
-            </Link>
+            <>
+              <Link
+                to="/dashboard"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-900"
+              >
+                <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                <span>{t.navDashboard}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/60 px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-white disabled:cursor-wait disabled:opacity-60"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t.signOut}</span>
+              </button>
+            </>
           ) : (
             <>
               <Link
@@ -149,14 +177,25 @@ export const Navbar: React.FC = () => {
           )}
 
           {user ? (
-            <Link
-              to="/dashboard"
-              onClick={() => setOpen(false)}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 text-sm font-semibold text-white"
-            >
-              <LayoutDashboard className="h-4 w-4" />
-              {t.navDashboard}
-            </Link>
+            <>
+              <Link
+                to="/dashboard"
+                onClick={() => setOpen(false)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 text-sm font-semibold text-white"
+              >
+                <LayoutDashboard className="h-4 w-4" />
+                {t.navDashboard}
+              </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white/70 text-sm font-semibold text-slate-700 transition-colors hover:bg-white disabled:cursor-wait disabled:opacity-60"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                {t.signOut}
+              </button>
+            </>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <Link
@@ -176,6 +215,11 @@ export const Navbar: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+      {signOutError && (
+        <p className="mx-auto mt-2 max-w-7xl rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">
+          {signOutError}
+        </p>
       )}
     </header>
   );
